@@ -42,3 +42,6 @@ Package.resolved
 # Local notes (prompts, drafts, personal docs)
 notes/
 *.code-workspace
+
+# Local handover notes
+*.local.md

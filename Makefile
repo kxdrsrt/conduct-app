@@ -1,8 +1,9 @@
-.PHONY: build clean run dev generate-project setup
+.PHONY: build clean run dev generate-project setup test check-texts snapshots
 
 APP_NAME = Conduct
 BUILD_DIR = build
 SOURCES = $(wildcard Sources/*.swift)
+RESOURCES = $(wildcard Resources/*.lproj/*.strings) $(wildcard docs/icons/*.png) Resources/AppIcon.icns Resources/MenuBarIcon.png Resources/MenuBarIcon@2x.png
 FRAMEWORK_DIR = Frameworks
 SWIFT_DEBUG_FLAGS ?= -D DEBUG
 
@@ -11,12 +12,10 @@ SWIFT_DEBUG_FLAGS ?= -D DEBUG
 SWIFTC  = $(shell xcrun --find swiftc)
 SDK     = $(shell xcrun --sdk macosx --show-sdk-path)
 
-# Code signing identity. Defaults to the local self-signed "Conduct Dev" cert
-# when it is present in the keychain, otherwise falls back to ad-hoc signing ("-")
-# so CI runners (which have no signing identity installed) can still build.
-# Override for distribution, e.g.:
+# Signing: see Scripts/sign.sh. For distribution:
 #   make build-universal CODESIGN_IDENTITY="Developer ID Application: Name (TEAMID)"
-CODESIGN_IDENTITY ?= $(shell security find-identity -v -p codesigning 2>/dev/null | grep -q "Conduct Dev" && echo "Conduct Dev" || echo "-")
+CODESIGN_IDENTITY ?=
+export CODESIGN_IDENTITY
 
 # Build the app using swiftc directly (no Xcode project needed)
 build: check-sparkle $(BUILD_DIR)/$(APP_NAME).app
@@ -31,7 +30,7 @@ setup:
 	@chmod +x Scripts/setup-sparkle.sh
 	@Scripts/setup-sparkle.sh
 
-$(BUILD_DIR)/$(APP_NAME).app: $(SOURCES) Sources/Info.plist
+$(BUILD_DIR)/$(APP_NAME).app: $(SOURCES) $(RESOURCES) Sources/Info.plist
 	@mkdir -p "$(BUILD_DIR)/$(APP_NAME).app/Contents/MacOS"
 	@mkdir -p "$(BUILD_DIR)/$(APP_NAME).app/Contents/Resources"
 	@mkdir -p "$(BUILD_DIR)/$(APP_NAME).app/Contents/Frameworks"
@@ -46,9 +45,9 @@ $(BUILD_DIR)/$(APP_NAME).app: $(SOURCES) Sources/Info.plist
 	done
 	@cp -R "$(FRAMEWORK_DIR)/Sparkle.framework" "$(BUILD_DIR)/$(APP_NAME).app/Contents/Frameworks/"
 	$(SWIFTC) \
-		-target arm64-apple-macos11.0 \
+		-target arm64-apple-macos14.0 \
 		-sdk $(SDK) \
-		-O \
+		-O -wmo \
 		$(SWIFT_DEBUG_FLAGS) \
 		-module-name $(APP_NAME) \
 		-emit-executable \
@@ -61,9 +60,9 @@ $(BUILD_DIR)/$(APP_NAME).app: $(SOURCES) Sources/Info.plist
 		-Xlinker -rpath -Xlinker @executable_path/../Frameworks \
 		$(SOURCES)
 	@find "$(BUILD_DIR)/$(APP_NAME).app" -name "._*" -delete 2>/dev/null || true
-	@xattr -cr "$(BUILD_DIR)/$(APP_NAME).app" 2>/dev/null || true; \
-		echo "Signing with identity: $(CODESIGN_IDENTITY)"; \
-			codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements Sources/Conduct.entitlements "$(BUILD_DIR)/$(APP_NAME).app"
+	@xattr -cr "$(BUILD_DIR)/$(APP_NAME).app" 2>/dev/null || true
+	@Scripts/sign.sh "$(BUILD_DIR)/$(APP_NAME).app"
+
 build-universal: check-sparkle $(SOURCES) Sources/Info.plist
 	@mkdir -p "$(BUILD_DIR)/$(APP_NAME).app/Contents/MacOS"
 	@mkdir -p "$(BUILD_DIR)/$(APP_NAME).app/Contents/Resources"
@@ -79,9 +78,9 @@ build-universal: check-sparkle $(SOURCES) Sources/Info.plist
 	done
 	@cp -R "$(FRAMEWORK_DIR)/Sparkle.framework" "$(BUILD_DIR)/$(APP_NAME).app/Contents/Frameworks/"
 	$(SWIFTC) \
-		-target arm64-apple-macos11.0 \
+		-target arm64-apple-macos14.0 \
 		-sdk $(SDK) \
-		-O \
+		-O -wmo \
 		$(SWIFT_DEBUG_FLAGS) \
 		-module-name $(APP_NAME) \
 		-emit-executable \
@@ -94,9 +93,9 @@ build-universal: check-sparkle $(SOURCES) Sources/Info.plist
 		-Xlinker -rpath -Xlinker @executable_path/../Frameworks \
 		$(SOURCES)
 	$(SWIFTC) \
-		-target x86_64-apple-macos11.0 \
+		-target x86_64-apple-macos14.0 \
 		-sdk $(SDK) \
-		-O \
+		-O -wmo \
 		$(SWIFT_DEBUG_FLAGS) \
 		-module-name $(APP_NAME) \
 		-emit-executable \
@@ -114,9 +113,38 @@ build-universal: check-sparkle $(SOURCES) Sources/Info.plist
 		-output "$(BUILD_DIR)/$(APP_NAME).app/Contents/MacOS/$(APP_NAME)"
 	@rm -f "$(BUILD_DIR)/$(APP_NAME)-arm64" "$(BUILD_DIR)/$(APP_NAME)-x86_64"
 	@find "$(BUILD_DIR)/$(APP_NAME).app" -name "._*" -delete 2>/dev/null || true
-	@xattr -cr "$(BUILD_DIR)/$(APP_NAME).app" 2>/dev/null || true; \
-		echo "Signing with identity: $(CODESIGN_IDENTITY)"; \
-			codesign --force --sign "$(CODESIGN_IDENTITY)" --entitlements Sources/Conduct.entitlements "$(BUILD_DIR)/$(APP_NAME).app"
+	@xattr -cr "$(BUILD_DIR)/$(APP_NAME).app" 2>/dev/null || true
+	@Scripts/sign.sh "$(BUILD_DIR)/$(APP_NAME).app"
+
+# Offline checks. The test program is an app of its own (own bundle ID, own settings), it never
+# runs a script, plays sound or opens a window.
+TEST_APP = $(BUILD_DIR)/ConductTests.app
+TEST_SOURCES = $(filter-out Sources/main.swift,$(SOURCES)) Tests/main.swift
+
+test: check-texts $(TEST_APP)
+	@$(TEST_APP)/Contents/MacOS/ConductTests
+
+check-texts:
+	@python3 Scripts/check_texts.py
+
+# Draws the windows into PNG files. Other language: make snapshots LANGUAGE=en
+LANGUAGE ?= de
+snapshots: $(TEST_APP)
+	@mkdir -p $(BUILD_DIR)/snapshots
+	@$(TEST_APP)/Contents/MacOS/ConductTests -AppleLanguages "($(LANGUAGE))" "$(abspath $(BUILD_DIR))/snapshots"
+
+$(TEST_APP): $(TEST_SOURCES) $(RESOURCES) Sources/Info.plist | check-sparkle
+	@mkdir -p $(TEST_APP)/Contents/MacOS $(TEST_APP)/Contents/Resources $(TEST_APP)/Contents/Frameworks
+	@cp Sources/Info.plist $(TEST_APP)/Contents/Info.plist
+	@plutil -replace CFBundleIdentifier -string com.conductapp.ConductTests $(TEST_APP)/Contents/Info.plist
+	@plutil -replace CFBundleExecutable -string ConductTests $(TEST_APP)/Contents/Info.plist
+	@cp -R Resources/*.lproj Resources/AppIcon.icns docs/icons/*.png $(TEST_APP)/Contents/Resources/
+	@cp -R $(FRAMEWORK_DIR)/Sparkle.framework $(TEST_APP)/Contents/Frameworks/
+	@$(SWIFTC) -target $(shell uname -m)-apple-macos14.0 -sdk $(SDK) -Onone -wmo -module-name ConductTests \
+		-o $(TEST_APP)/Contents/MacOS/ConductTests -F $(FRAMEWORK_DIR) -framework Sparkle \
+		-Xlinker -rpath -Xlinker @executable_path/../Frameworks $(TEST_SOURCES)
+	@touch $(TEST_APP)
+
 generate-project:
 	xcodegen generate
 	@echo "✓ Generated Conduct.xcodeproj"

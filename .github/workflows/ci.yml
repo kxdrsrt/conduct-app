@@ -17,6 +17,9 @@ jobs:
           chmod +x Scripts/setup-sparkle.sh
           Scripts/setup-sparkle.sh
 
+      - name: Offline checks
+        run: make test
+
       - name: Build (Universal)
         run: make build-universal
 

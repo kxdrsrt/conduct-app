@@ -1,0 +1,325 @@
+// Offline checks: `make test`. They never run a script, press a key, play sound or open a window.
+// With a folder as argument they also draw the windows into PNG files: `make snapshots`.
+import AppKit
+import Carbon
+import JavaScriptCore
+import SwiftUI
+
+var failures = 0, checks = 0
+func check(_ ok: Bool, _ what: String, line: Int = #line) {
+    checks += 1
+    if !ok { failures += 1; print("FAIL line \(line): \(what)") }
+}
+
+// MARK: Media keys
+func data(_ code: Int, down: Bool, isRepeat: Bool = false) -> MediaKeyPress {
+    MediaKeyPress(data1: code << 16 | (down ? 0x0A : 0x0B) << 8 | (isRepeat ? 1 : 0))
+}
+do {
+    let up = 0, mute = 7, play = 16
+    var f = MediaKeyFilter()
+    var r = f.handle(data(play, down: true)) { false }
+    check(r.take && r.command == .playPause, "play is taken")
+    r = f.handle(data(play, down: true, isRepeat: true)) { false }
+    check(r.take && r.command == nil, "holding play does not toggle again")
+    r = f.handle(data(play, down: false)) { false }
+    check(r.take && r.command == nil, "release of play is taken")
+    check(!f.handle(data(up, down: true)) { true }.take, "volume passes while redirection is off")
+    check(!f.handle(data(up, down: false)) { true }.take, "its release too")
+
+    f.redirectsVolume = true
+    check(!f.handle(data(up, down: true)) { false }.take, "volume passes without a player")
+    check(!f.handle(data(up, down: false)) { true }.take, "its release passes even if a player appeared")
+    r = f.handle(data(up, down: true)) { true }
+    check(r.take && r.command == .volumeUp, "volume is redirected")
+    r = f.handle(data(up, down: true, isRepeat: true)) { false }
+    check(r.take && r.command == .volumeUp, "holding volume repeats and stays with us")
+    check(f.handle(data(up, down: false)) { false }.take, "its release is taken")
+    r = f.handle(data(mute, down: true)) { true }
+    check(r.take && r.command == .mute, "mute is redirected")
+    r = f.handle(data(mute, down: true, isRepeat: true)) { true }
+    check(r.take && r.command == nil, "holding mute does not reach macOS")
+    check(!f.handle(data(3, down: true)) { true }.take, "other keys (brightness) pass")
+}
+
+// MARK: Auto mode
+do {
+    let order: [MusicApp] = [.spotify, .appleMusic, .youtube]
+    func pick(_ playing: [MusicApp], _ running: [MusicApp], _ last: MusicApp?) -> MusicApp? {
+        AutoPolicy.choose(playing: playing, running: running, last: last, priority: order)
+    }
+    check(pick([.appleMusic], [.spotify, .appleMusic], .spotify) == .appleMusic, "what plays wins over the last target")
+    check(pick([], [.spotify, .appleMusic], .appleMusic) == .appleMusic, "play after pause resumes the same app")
+    check(pick([], [.spotify, .appleMusic], nil) == .spotify, "nothing plays: the user's order")
+    check(pick([.spotify, .appleMusic], [.spotify, .appleMusic], .appleMusic) == .appleMusic, "both play: the last target")
+    check(pick([], [.appleMusic], .spotify) == .appleMusic, "the last target was closed or excluded")
+    check(pick([], [], .spotify) == nil, "nothing open")
+    check(pick([.vox], [.vox], nil) == .vox, "a player missing in the order")
+}
+
+// MARK: Shortcut to switch apps
+do {
+    let installed: Set<MusicApp> = [.auto, .appleMusic, .spotify, .youtube]
+    var seen: [MusicApp] = [], app = MusicApp.auto
+    for _ in 0..<4 { app = MusicApp.next(after: app) { installed.contains($0) }; seen.append(app) }
+    check(seen == [.appleMusic, .spotify, .youtube, .auto], "only installed apps, and back to Auto: \(seen)")
+    check(MusicApp.next(after: .vox) { installed.contains($0) } == .youtube, "from an app that was removed")
+}
+
+// MARK: Order in the settings
+check(MusicApp.merge([.appleMusic, .spotify], into: [.vox, .spotify, .cider, .appleMusic]) == [.vox, .appleMusic, .cider, .spotify],
+      "reordering the installed apps leaves the others in place")
+
+// MARK: Sound of a browser (texts as macOS showed them with the real apps)
+let chromeBrowser = Browser.all.first { $0.id == "com.google.Chrome" }!, safariBrowser = Browser.all.first { $0.id == "com.apple.Safari" }!
+let searchBrowser = Browser.all.first { $0.id == "com.officecommun.search" }!
+func asserts(_ pid: pid_t, _ name: String) -> [AudioActivity.Assertion] { [.init(pid: pid, name: name)] }
+let safariPlays = "app<application.com.apple.Safari.208363.209029(501)>180-39804-1234869:WebKit Media Playback"
+check(AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(7, "Playing audio")), "Chrome with sound")
+check(!AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(7, "Video Wake Lock")), "Chrome with a silent video")
+check(!AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(8, "Playing audio")), "another app with sound")
+check(AudioActivity.isPlaying(safariBrowser, pid: 7, in: asserts(180, safariPlays)), "Safari with sound")
+check(!AudioActivity.isPlaying(searchBrowser, pid: 7, in: asserts(180, safariPlays)), "Safari is not Search, though both use WebKit")
+check(!AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(180, safariPlays)), "nor Chrome")
+
+// MARK: Shortcut
+check(ShortcutRecorder.format(kVK_LeftArrow, ShortcutRecorder.carbon([.command, .control])) == "⌃⌘←", "modifiers in Apple's order")
+
+// MARK: Preferences (this test app has its own domain)
+do {
+    let p = Preferences.shared, d = UserDefaults.standard
+    p.registerDefaults()
+    d.set("keep", forKey: "SULastCheckTime")
+    p.volumeStep = 11; p.selectedApp = .vox; p.autoPriority = ["com.apple.Music", "gone.app"]
+    check(MusicApp.effectivePriority.first == .appleMusic, "saved order first")
+    check(Set(MusicApp.effectivePriority) == Set(MusicApp.selectablePlayers), "order is complete")
+    let before = p.resetToDefaults()
+    check(p.volumeStep == 5 && p.selectedApp == .auto && p.autoPriority.isEmpty, "reset")
+    check(d.string(forKey: "SULastCheckTime") == "keep", "reset leaves Sparkle's settings alone")
+    p.restore(before)
+    check(p.volumeStep == 11 && p.selectedApp == .vox, "a reset can be undone")
+    p.resetToDefaults()
+    d.removeObject(forKey: "SULastCheckTime")
+}
+
+// MARK: Scripts (compiled only)
+func compiles(_ source: String, _ what: String) {
+    var error: NSDictionary?
+    let ok = NSAppleScript(source: source)?.compileAndReturnError(&error) ?? false
+    check(ok, "\(what): \(error?[NSAppleScript.errorMessage] ?? "")\n\(source)")
+}
+for s in PlayerScript.all {
+    let all = [s.toggle, s.play, s.next, s.previous, s.changeVolume(by: 5), s.changeVolume(by: -5), s.toggleMute(restoring: 20),
+               "return (\(s.playing))", "if \(s.playing) then pause", "if not (\(s.playing)) then\n\(s.play)\nend if"] + [s.muteToggle].compactMap { $0 }
+    guard s.app.isInstalled else { print("not installed, scripts not checked: \(s.app.rawValue)"); continue }
+    for body in all { compiles(s.source(body), s.app.rawValue) }
+}
+check(PlayerScript.quietVolume <= 20, "unmuting never jumps to a loud level")
+for b in Browser.all where b.isInstalled {
+    if let source = BrowserScripts.tabs(b) { compiles(source, "\(b.name) tabs") }
+    let tab = YouTubeTab(window: "12", index: 3, isFront: true, address: "https://www.youtube.com/watch?v=x")
+    if let source = BrowserScripts.reveal(tab, of: b) { compiles(source, "\(b.name) reveal") }
+    if b.allowsJavaScript, let source = BrowserScripts.restore("2", window: "12", of: b) { compiles(source, "\(b.name) restore") }
+    for event in [MediaKeyEvent.playPause, .next, .previous, .volumeUp, .volumeDown, .mute] {
+        if let source = BrowserScripts.javaScript(YouTubeJavaScript.action(event, step: 5), in: tab, of: b) { compiles(source, "\(b.name) JavaScript") }
+    }
+    print("scripts checked: \(b.name)")
+}
+for event in [MediaKeyEvent.playPause, .next, .previous, .volumeUp, .volumeDown, .mute] {
+    for music in [true, false] { compiles(BrowserScripts.press(BrowserScripts.key(event, isMusic: music), isMusic: music, pid: 1), "shortcut") }
+}
+compiles(BrowserScripts.frontTitle(pid: 1), "window title")
+
+// MARK: YouTube's page (its JavaScript runs in a small copy of the page)
+do {
+    func page(_ setup: String) -> JSContext {
+        let js = JSContext()!
+        js.evaluateScript("""
+        var v={paused:true,ended:false,currentTime:0,volume:0.5,muted:false,play:function(){this.paused=false},pause:function(){this.paused=true}};
+        var clicked='',music=false,playlist=false,hasVideo=true;
+        function b(n,shown){return {offsetParent:shown?{}:null,click:function(){clicked=n}}}
+        var document={querySelector:function(q){
+          if(q.indexOf('video')==0)return hasVideo?v:null;
+          if(q=='ytmusic-player-bar .next-button')return music?b('music next',true):null;
+          if(q=='ytmusic-player-bar .previous-button')return music?b('music previous',true):null;
+          if(q=='.ytp-next-button')return hasVideo?b('next',true):null;
+          if(q=='.ytp-prev-button')return hasVideo?b('previous',playlist):null;
+          return null}};
+        \(setup)
+        """)
+        return js
+    }
+    func run(_ js: JSContext, _ event: MediaKeyEvent) -> String { js.evaluateScript(YouTubeJavaScript.action(event, step: 5)).toString() }
+    func state(_ js: JSContext) -> String { js.evaluateScript(YouTubeJavaScript.state).toString() }
+
+    var js = page("")
+    check(state(js) == "ready", "a fresh video")
+    check(run(js, .playPause) == "ok" && state(js) == "playing", "play")
+    js.evaluateScript("v.currentTime=40")
+    check(run(js, .playPause) == "ok" && state(js) == "started", "pause")
+    check(run(js, .next) == "ok" && js.evaluateScript("clicked").toString() == "next", "next")
+    check(run(js, .previous) == "ok" && js.evaluateScript("clicked+v.currentTime").toString() == "next0", "previous without a playlist starts again")
+    js = page("playlist=true")
+    check(run(js, .previous) == "ok" && js.evaluateScript("clicked").toString() == "previous", "previous in a playlist")
+    js = page("music=true")
+    check(run(js, .next) == "ok" && js.evaluateScript("clicked").toString() == "music next", "next on YouTube Music")
+    check(run(js, .previous) == "ok" && js.evaluateScript("clicked").toString() == "music previous", "previous on YouTube Music")
+    js = page("v.volume=0.98")
+    check(run(js, .volumeUp) == "ok" && js.evaluateScript("v.volume").toDouble() == 1, "volume stops at 100 %")
+    js = page("v.volume=1;v.muted=true")
+    check(run(js, .volumeUp) == "ok" && js.evaluateScript("v.volume").toDouble() == 0.2 && !js.evaluateScript("v.muted").toBool(), "from mute it starts quietly")
+    js = page("hasVideo=false")
+    check(state(js) == "none" && run(js, .playPause) == "missing" && run(js, .next) == "missing", "a page without a video")
+    check(js.exception == nil, "no JavaScript error")
+}
+
+// MARK: Which tab
+do {
+    let text = "12\t1\tfalse\thttps://www.youtube.com/watch?v=a\n12\t4\ttrue\thttps://www.google.com/search?q=youtube.com\n9\t2\tfalse\thttps://music.youtube.com/\n"
+    let tabs = YouTubeTab.parse(text)
+    check(tabs.count == 2 && tabs[1].isMusic && tabs[0].window == "12", "only real YouTube addresses: \(tabs.count)")
+    func tab(_ i: Int, _ s: YouTubeTab.State, front: Bool = false) -> YouTubeTab {
+        YouTubeTab(window: "1", index: i, isFront: front, address: "https://www.youtube.com/", state: s)
+    }
+    check(YouTubeTab.choose([tab(1, .started, front: true), tab(2, .playing)], last: tab(1, .started))?.index == 2, "the tab that plays")
+    check(YouTubeTab.choose([tab(1, .started), tab(2, .started)], last: tab(2, .playing))?.index == 2, "after a pause the same one")
+    check(YouTubeTab.choose([tab(1, .ready), tab(2, .started)], last: nil)?.index == 2, "a started one before a fresh one")
+    check(YouTubeTab.choose([tab(1, .ready), tab(2, .ready, front: true)], last: nil)?.index == 2, "the one in front")
+    check(YouTubeTab.choose([tab(1, .none)], last: nil) == nil, "no video anywhere")
+}
+
+// MARK: Where a command goes (a simulated browser world, nothing leaves the test)
+do {
+    let chrome = chromeBrowser, safari = safariBrowser, search = searchBrowser
+    let firefox = Browser.all.first { $0.id == "org.mozilla.firefox" }!
+    final class Fake {
+        var browsers: [Browser] = [], loud: [Browser] = [], tabs: [String: String] = [:], title = ""
+        var states: [Int: String] = [:], javaScript = true, permission = Permissions.Automation.allowed
+        var log: [String] = []
+        func text(_ s: String) -> Result<NSAppleEventDescriptor, ScriptError> { .success(NSAppleEventDescriptor(string: s)) }
+        var world: YouTubeController.World {
+            var w = YouTubeController.World()
+            w.browsers = { self.browsers }; w.pid = { pid_t($0.name.count) }; w.step = { 5 }
+            w.assertions = { self.loud.map { .init(pid: pid_t($0.name.count), name: $0.usesWebKit ? "app<application.\($0.id).1.2(501)>1:WebKit Media Playback" : "Playing audio") } }
+            w.permission = { _ in self.permission }
+            w.askPermission = { self.log.append("ask \($0.name)") }
+            w.postKey = { guard SystemMediaKey.code(for: $0) != nil else { return false }; self.log.append("macOS"); return true }
+            w.run = { source, label in
+                if label.hasSuffix(" JavaScript") {
+                    guard self.javaScript else { return .failure(ScriptError(code: 12, message: "off")) }
+                    let index = Int(source.components(separatedBy: "tab ")[1].prefix { $0.isNumber })!
+                    if source.contains("'none'") { return self.text(self.states[index] ?? "none") }
+                    self.log.append("js \(index)"); return self.text("ok")
+                }
+                if source.contains("keystroke") || source.contains("key code") { self.log.append("shortcut"); return .success(NSAppleEventDescriptor(boolean: true)) }
+                if source.contains("set oldTab") { self.log.append("show"); return self.text("4") }
+                if source.contains("to 4") || source.contains("tab 4 of") { self.log.append("back"); return self.text("") }
+                if source.contains("name of window 1") { return self.text(self.title) }
+                return self.text(self.tabs[label] ?? "")
+            }
+            return w
+        }
+        func go(_ event: MediaKeyEvent = .playPause) -> DeliveryProblem? { log = []; return YouTubeController(world: world).deliver(event) }
+    }
+    let two = "1\t1\ttrue\thttps://www.youtube.com/a\n1\t2\tfalse\thttps://www.youtube.com/b\n"
+    let behind = "1\t2\tfalse\thttps://www.youtube.com/b\n"
+
+    var f = Fake(); f.browsers = [chrome]; f.tabs = ["Google Chrome": two]; f.states = [1: "started", 2: "playing"]
+    check(f.go() == nil && f.log == ["js 2"], "JavaScript goes to the tab that plays: \(f.log)")
+    f.javaScript = false
+    check(f.go() == nil && f.log == ["shortcut"], "no JavaScript, tab in front: the site's shortcut \(f.log)")
+    f.tabs = ["Google Chrome": behind]
+    check(f.go() == nil && f.log == ["show", "shortcut", "back"], "tab behind: shown for a moment \(f.log)")
+    f.loud = [chrome]
+    check(f.go(.next) == nil && !f.log.contains("macOS"), "Chrome never through macOS, an open Spotify would get the key")
+
+    f = Fake(); f.browsers = [safari]; f.tabs = ["Safari": behind]; f.javaScript = false; f.loud = [safari]
+    check(f.go() == nil && f.log == ["macOS"], "Safari while heard: macOS takes the key")
+    check(f.go(.volumeUp) == nil && !f.log.contains("macOS"), "but never the volume")
+    f.loud = []
+    check(f.go() == nil && f.log == ["show", "shortcut", "back"], "Safari after a pause: not through macOS \(f.log)")
+
+    f = Fake(); f.browsers = [search]; f.tabs = ["Search": behind]
+    check(f.go() == .bringToFront("Search") && f.log.isEmpty, "silent, behind, only readable: says what helps")
+    f.loud = [search]
+    check(f.go() == nil && f.log == ["macOS"], "heard: through macOS")
+
+    f = Fake(); f.browsers = [firefox]; f.title = "Some mail"
+    check(f.go() == .noYouTube && f.log.isEmpty, "Firefox with another page in front: types nothing")
+    f.title = "A song - YouTube"
+    check(f.go() == nil && f.log == ["shortcut"], "Firefox with YouTube in front")
+
+    f = Fake(); f.browsers = [chrome, safari]; f.tabs = ["Safari": two]; f.states = [1: "playing"]
+    check(f.go() == nil && f.log == ["js 1"], "the browser that has YouTube, not the first one")
+    f = Fake(); f.browsers = [chrome]; f.permission = .denied
+    check(f.go() == .notAllowed("Google Chrome") && f.log.isEmpty, "missing permission is reported")
+    f.permission = .notAsked
+    check(f.go() == .notAllowed("Google Chrome") && f.log == ["ask Google Chrome"], "asks beside it, does not wait")
+    f = Fake(); f.browsers = [chrome]
+    check(f.go() == .noYouTube && f.log.isEmpty, "no YouTube tab: nothing is sent, so Music never opens")
+}
+
+// MARK: A key handed to macOS
+if let event = SystemMediaKey.make(16, down: true), let back = NSEvent(cgEvent: event) {
+    let press = MediaKeyPress(data1: back.data1)
+    check(SystemMediaKey.isOurs(event) && press.event == .playPause && press.isDown, "is marked and reads as play")
+} else { check(false, "media key event") }
+
+// MARK: Key names
+do {
+    func layout(_ id: String) -> Data? {
+        let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+        guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource], let source = list.first,
+              let p = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        return Unmanaged<CFData>.fromOpaque(p).takeUnretainedValue() as Data
+    }
+    if let de = layout("com.apple.keylayout.German"), let us = layout("com.apple.keylayout.US") {
+        check(KeyName.name(6, layout: de) == "Y" && KeyName.name(6, layout: us) == "Z", "key 6 on German and US keyboards")
+    } else { print("keyboard layouts not available, not checked") }
+    check(KeyName.of(kVK_LeftArrow) == "←", "arrow keys have a name")
+}
+
+// MARK: Pictures of the windows
+// Behind all other windows, without taking the keyboard.
+if CommandLine.arguments.count > 1, let folder = CommandLine.arguments.last {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    func capture(_ window: NSWindow, _ name: String) {
+        window.orderBack(nil)
+        RunLoop.main.run(until: Date() + 0.8)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-o", "-x", "-l\(window.windowNumber)", "\(folder)/\(name).png"]
+        try? p.run()
+        p.waitUntilExit()
+    }
+    let bar = StatusBarController {}, menu = bar.menu
+    for listening in [true, false] {
+        AppStatus.shared.isListening = listening
+        bar.menuNeedsUpdate(menu)
+        print("menu:", menu.items.map { $0.isSeparatorItem ? "---" : ($0.state == .on ? "✓ " : "") + $0.title }.joined(separator: " | "))
+    }
+    bar.setVisible(false)
+    for dark in [false, true] {
+        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let look = dark ? "dark" : "light"
+        AppStatus.shared.isListening = !dark
+        AppStatus.shared.autoTarget = .spotify
+        let settings = SettingsWindowController.shared
+        for page in SettingsPage.allCases {
+            settings.show(page, front: false)
+            settings.window?.setContentSize(NSSize(width: 740, height: 620))
+            if let window = settings.window { capture(window, "settings-\(page.rawValue)-\(look)") }
+        }
+        let host = NSHostingController(rootView: WelcomeView(status: .shared) {})
+        let welcome = NSWindow(contentViewController: host)
+        welcome.styleMask = [.titled, .closable, .fullSizeContentView]
+        welcome.titlebarAppearsTransparent = true
+        welcome.titleVisibility = .hidden
+        capture(welcome, "welcome-\(look)")
+        welcome.orderOut(nil)
+    }
+}
+
+print("\(checks) checks, \(failures) failures")
+exit(failures == 0 ? 0 : 1)

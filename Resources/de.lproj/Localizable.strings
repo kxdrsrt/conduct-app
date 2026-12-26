@@ -1,97 +1,24 @@
 /* Menu */
-"menu.header" = "Conduct";
-"menu.control" = "Steuern:";
-"menu.controlVolumeKeys" = "Lautstärketasten steuern";
-"menu.launchAtLogin" = "Beim Anmelden starten";
+"menu.allowAccess" = "Zugriff auf Medientasten erlauben …";
+"menu.volumeKeys" = "Lautstärketasten steuern den Player";
 "menu.settings" = "Einstellungen …";
 "menu.checkForUpdates" = "Nach Updates suchen …";
 "menu.about" = "Über Conduct";
-"menu.close" = "Fenster schlie\u00DFen";
+"menu.hide" = "Conduct ausblenden";
 "menu.quit" = "Conduct beenden";
+"menu.window" = "Fenster";
+"menu.minimize" = "Im Dock ablegen";
+"menu.close" = "Fenster schließen";
 
-/* About */
-"about.title" = "Conduct";
-"about.description" = "Ein kostenloses Open-Source-Menüleisten-Dienstprogramm, das Medientasten an die Musik-App deiner Wahl weiterleitet.";
-"about.ok" = "OK";
+/* State */
+"status.noAccess" = "Zugriff fehlt";
+"status.auto" = "Auto";
+"status.autoTarget" = "Auto · %@";
+"notify.routing" = "Medientasten steuern jetzt %@";
+"notify.autoSwitched" = "Auto hat zu %@ gewechselt";
 
-/* Settings */
-"settings.musicApp" = "Musik-App";
-"settings.control" = "Steuern:";
-"settings.volumeKeys" = "Lautstärketasten";
-"settings.redirectVolume" = "Lautstärketasten an Musik-App weiterleiten";
-"settings.redirectVolumeDesc" = "Wenn aktiviert, steuern die Lautstärketasten die Lautstärke deiner Musik-App anstatt der Systemlautstärke.";
-"settings.general" = "Allgemein";
-"settings.launchAtLogin" = "Conduct beim Anmelden starten";
-"settings.launchAtLoginDesc" = "Conduct automatisch starten, wenn du dich bei deinem Mac anmeldest, damit Medientasten immer weitergeleitet werden.";
-"settings.about" = "Über";
-"settings.version" = "Conduct v1.0.0";
-"settings.tagline" = "Ein Dirigent für deine Medientasten.";
-"settings.officialPlayers" = "Offizielle Player";
-"settings.thirdParty" = "Drittanbieter";
-"settings.browserBased" = "Browserbasiert";
-"settings.notInstalled" = "Nicht installiert";
-"settings.playerDescription" = "Wähle die App, die deine Medientasten empfängt. Conduct leitet Play, Pause, Vor und Zurück an deine Auswahl weiter.";
-"settings.behavior" = "Verhalten";
-"settings.pauseOthers" = "Andere Apps bei Play pausieren";
-"settings.pauseOthersDesc" = "Wenn du Play drückst, werden andere laufende Musik-Apps automatisch pausiert.";
-"settings.playOnWake" = "Wiedergabe bei Aufwachen fortsetzen";
-"settings.playOnWakeDesc" = "Musik automatisch fortsetzen, wenn dein Mac aus dem Ruhezustand aufwacht.";
-"settings.notifyOnSwitch" = "Benachrichtigung bei Auto-Wechsel";
-"settings.notifyOnSwitchDesc" = "Zeige eine Benachrichtigung an, wenn Auto die Medientasten an eine andere App weiterleitet.";
-"settings.hideMenuBarIcon" = "Menüleisten-Symbol ausblenden";
-"settings.hideMenuBarIconDesc" = "Verstecke das Conduct-Symbol aus der Men\u00FCleiste. Um die Einstellungen erneut zu \u00F6ffnen, starte Conduct \u00FCber Spotlight oder den Finder.";
-"settings.doubleTap" = "Doppeltipp-Aktion";
-"settings.doubleTapAction" = "Aktion";
-"settings.doubleTapNone" = "Keine";
-"settings.doubleTapSkipTwo" = "2 Titel überspringen";
-"settings.doubleTapRestart" = "Playlist neustarten";
-"settings.doubleTapDesc" = "Doppeltipp auf Vor/Zurück innerhalb von 400ms löst eine Sonderaktion aus.";
-"settings.volumeStep" = "Lautstärke-Schrittweite";
-"settings.volumeStepDesc" = "Wie stark sich die Lautstärke pro Tastendruck ändert (wenn Lautstärketasten-Umleitung aktiv ist).";
-"settings.hotkey" = "Globaler Kurzbefehl";
-"settings.hotkeyEnabled" = "⌃⌥M zum Wechseln der Ziel-App aktivieren";
-"settings.hotkeyDesc" = "Drücke Ctrl+Option+M, um durch die Musik-Apps zu wechseln, ohne die Einstellungen zu öffnen.";
-"settings.controls" = "Steuerung";
-"settings.sectionStartup" = "Start";
-"settings.sectionAppearance" = "Darstellung";
-"settings.sectionNotifications" = "Benachrichtigungen";
-"settings.showSplash" = "Statusfenster beim Start anzeigen";
-"settings.showSplashDesc" = "Das Conduct-Statusfenster beim Start der App anzeigen.";
-"settings.sectionVolumeKeys" = "Lautstärketasten";
-"settings.sectionMediaKeys" = "Medientasten";
-"settings.sectionShortcut" = "Globaler Kurzbefehl";
-"settings.sectionPlayback" = "Wiedergabe";
-"settings.stepLabel" = "Schritt";
-"settings.shortcutEnabled" = "Kurzbefehl zum Wechseln aktivieren";
-"settings.shortcutLabel" = "Kurzbefehl";
-"settings.shortcutDesc" = "Drücke diesen Kurzbefehl von überall, um durch deine Musik-Apps zu wechseln.";
-"settings.shortcutRecord" = "Aufnehmen";
-"settings.shortcutCancel" = "Abbrechen";
-"settings.shortcutNone" = "Keiner";
-"settings.shortcutHint" = "Kurzbefehl eingeben…";
-"settings.sectionAutoMode" = "Auto-Modus";
-"settings.ignoredApps" = "Ignorierte Apps";
-"settings.ignoredAppsDesc" = "Hier markierte Apps werden von der Auto-Erkennung ausgeschlossen.";
-"settings.priority" = "Auto-Priorität und Erkennung";
-"settings.priorityDesc" = "Ziehe zum Festlegen der Reihenfolge, die Auto bevorzugt, wenn mehrere Apps laufen, aber keine spielt. Mit dem Schalter schließt du eine App von der Auto-Erkennung ein oder aus.";
-"settings.help" = "Hilfe";
-"settings.showWelcome" = "Willkommens-Guide anzeigen …";
-"settings.reportIssue" = "Problem melden …";
-"settings.supportTitle" = "Conduct unterstützen";
-"settings.donateKofi" = "Auf Ko-fi spenden →";
-"settings.donateSponsors" = "GitHub Sponsors →";
-"settings.donateOC" = "Open Collective →";
-"settings.donatePatreon" = "Patreon →";
-"settings.donateLiberapay" = "Liberapay →";
-"settings.howItWorks" = "So funktioniert's";
-"settings.howItWorksBody" = "Conduct fängt Medientasten-Ereignisse (Play, Pause, Vor, Zurück) ab und leitet sie per AppleScript an deine gewählte Musik-App weiter. Im Auto-Modus erkennt es, welcher Player gerade aktiv ist.";
-"settings.helpFooter" = "Conduct benötigt die Bedienungshilfen-Berechtigung, um Medientasten abzufangen.";
-"settings.website" = "Webseite →";
-"settings.checkUpdates" = "Nach Updates suchen …";
-"settings.autoUpdates" = "Automatisch nach Updates suchen";
-
-/* Music Apps */
-"app.auto" = "Auto (Erkennung)";
+/* Players */
+"app.auto" = "Auto";
 "app.appleMusic" = "Apple Music";
 "app.spotify" = "Spotify";
 "app.doppler" = "Doppler";
@@ -101,30 +28,112 @@
 "app.daftCloud" = "DaftCloud";
 "app.youtube" = "YouTube (Browser)";
 
-/* Tooltip */
-"tooltip" = "Conduct - Medientasten-Router";
+/* Pages */
+"page.general" = "Allgemein";
+"page.player" = "Player";
+"page.keys" = "Tasten";
+"page.access" = "Zugriff";
+"page.about" = "Über Conduct";
 
-/* Accessibility */
-"accessibility.appleEvents" = "Conduct benötigt die Berechtigung, Wiedergabe/Pause-, Nächster-Titel- und Vorheriger-Titel-Befehle an deine Musik-App zu senden.";
+/* General */
+"general.login" = "Bei der Anmeldung öffnen";
+"general.loginHelp" = "Conduct startet still in der Menüleiste.";
+"general.window" = "Beim Öffnen dieses Fenster zeigen";
+"general.windowHelp" = "Nicht bei der Anmeldung.";
+"general.icon" = "Symbol in der Menüleiste";
+"general.iconHelp" = "Ohne Symbol kommst du über Spotlight oder den Finder hierher.";
+"general.notify" = "Bei Wechsel des Players benachrichtigen";
+"general.notifyHelp" = "Wenn Auto oder der Kurzbefehl eine andere App wählt.";
+"general.notifyDenied" = "Erlaube Conduct zuerst Mitteilungen in den Systemeinstellungen.";
+"general.resetTitle" = "Alle Einstellungen";
+"general.resetHelp" = "Zurück zum Anfang. Anmeldung und Updates bleiben, wie sie sind.";
+"general.resetDone" = "Zurückgesetzt. Du kannst deine Einstellungen noch zurückholen.";
+"general.reset" = "Zurücksetzen";
+"general.undo" = "Rückgängig";
 
-/* Onboarding */
-"onboarding.back" = "Zurück";
-"onboarding.next" = "Weiter";
-"onboarding.getStarted" = "Los geht's";
-"onboarding.welcomeTitle" = "Willkommen bei Conduct";
-"onboarding.welcomeBody" = "Deine Medientasten, deine Regeln. Conduct leitet Play, Pause, Vor und Zurück an die Musik-App deiner Wahl weiter.";
-"onboarding.menuBarTitle" = "Lebt in deiner Menüleiste";
-"onboarding.menuBarBody" = "Conduct läuft dezent in der Menüleiste. Klicke jederzeit auf das Taktstock-Symbol, um Apps zu wechseln oder Einstellungen anzupassen.";
-"onboarding.playerTitle" = "Wähle deinen Player";
-"onboarding.playerBody" = "Du kannst dies jederzeit über die Menüleiste oder die Einstellungen ändern.";
-"onboarding.accessibilityTitle" = "Eine Berechtigung nötig";
-"onboarding.accessibilityBody" = "Conduct benötigt Bedienungshilfen-Zugriff, um Medientasten abzufangen. macOS wird dich nach dem Setup fragen - einfach den Schalter in den Systemeinstellungen umlegen.";
-"onboarding.featuresTitle" = "Alle Funktionen";
-"onboarding.featMediaKeys" = "Leitet Play, Pause, Vor & Zurück weiter";
-"onboarding.featAuto" = "Erkennt den aktiven Player automatisch";
-"onboarding.featPlayers" = "9 Musik-Apps unterstützt";
-"onboarding.featBrowser" = "Steuert YouTube in 12 Browsern";
-"onboarding.featVolume" = "Leitet die Lautstärketasten um";
-"onboarding.featDoubleTap" = "Doppeltipp-Aktionen";
-"onboarding.featShortcut" = "Globaler Wechsel-Kurzbefehl";
-"onboarding.featUpdates" = "Automatische Updates";
+/* Player */
+"player.choose" = "Medientasten steuern";
+"player.autoHelp" = "Die App, die gerade spielt, sonst die zuletzt gesteuerte.";
+"player.notScriptable" = "Diese Version lässt sich nicht von anderen Apps steuern.";
+"player.order" = "Reihenfolge für Auto";
+"player.orderHelp" = "Zählt, wenn noch nichts gespielt hat. Ausgeschaltete Apps nimmt Auto nie.";
+"player.up" = "Nach oben";
+"player.down" = "Nach unten";
+"player.missing" = "Auch unterstützt, nicht installiert: %@";
+
+/* Keys */
+"keys.playback" = "Wiedergabe";
+"keys.pauseOthers" = "Andere Player pausieren";
+"keys.pauseOthersHelp" = "Damit nach Play nur einer spielt.";
+"keys.wake" = "Nach dem Ruhezustand weiterspielen";
+"keys.wakeHelp" = "Nur wenn vorher Musik lief.";
+"keys.volume" = "Lautstärketasten";
+"keys.redirect" = "Lautstärke des Players ändern";
+"keys.redirectHelp" = "Statt der des Macs. Ohne offenen Player wirken sie wie gewohnt.";
+"keys.step" = "Schritt";
+"keys.shortcut" = "Kurzbefehl";
+"keys.switch" = "Player wechseln";
+"keys.switchHelp" = "Aus jeder App: erst Auto, dann jeder installierte Player.";
+"keys.combination" = "Tastenkombination";
+"keys.press" = "Tasten drücken …";
+"keys.recordHelp" = "Klicken, dann die neue Kombination drücken. Escape bricht ab.";
+
+/* Access */
+"access.accessibility" = "Bedienungshilfen";
+"access.accessibilityHelp" = "Nötig, um die Medientasten vor anderen Apps zu bekommen.";
+"access.stale" = "Conduct steht dort schon und ist an? Entferne es mit der Minustaste und erlaube es neu. Nach einem Update braucht macOS das manchmal.";
+"access.allow" = "Erlauben …";
+"access.allowed" = "Erlaubt";
+"access.denied" = "Nicht erlaubt";
+"access.open" = "Einstellungen öffnen …";
+"access.notAsked" = "macOS fragt noch";
+"access.appClosed" = "Zum Prüfen App öffnen";
+"access.automation" = "Player steuern";
+"access.automationHelp" = "macOS fragt einmal pro App, wenn Conduct sie zum ersten Mal anspricht.";
+"access.privacy" = "Datenschutz";
+"access.privacyText" = "Conduct hat kein Konto und sammelt nichts. Ins Internet geht es nur, um nach Updates zu suchen.";
+
+/* About */
+"about.version" = "Version %@";
+"about.tagline" = "Deine Medientasten, immer beim richtigen Player.";
+"about.updates" = "Updates";
+"about.autoUpdates" = "Automatisch nach Updates suchen";
+"about.check" = "Jetzt suchen …";
+"about.lastCheck" = "Zuletzt gesucht";
+"about.never" = "Noch nie";
+"about.help" = "Hilfe";
+"about.welcome" = "Einführung";
+"about.show" = "Zeigen";
+"about.website" = "Webseite";
+"about.source" = "Quellcode";
+"about.report" = "Problem melden";
+"about.support" = "Conduct unterstützen";
+"about.supportHelp" = "Conduct ist kostenlos und bleibt es.";
+"about.donate" = "Spenden";
+"about.thanks" = "Dank und Lizenz";
+"about.license" = "Lizenz";
+
+/* Introduction */
+"welcome.title" = "Willkommen bei Conduct";
+"welcome.body" = "Play, Weiter und Zurück gehen immer an deine Musik, egal welche App vorne ist.";
+"welcome.auto" = "Findet den richtigen Player";
+"welcome.autoHelp" = "Conduct schaut, welche App spielt. Du kannst auch selbst eine wählen.";
+"welcome.menu" = "Wohnt in der Menüleiste";
+"welcome.menuHelp" = "Klick auf den Taktstock, um den Player zu wechseln.";
+"welcome.done" = "Fertig";
+
+/* Problems */
+"problem.notAllowed" = "macOS erlaubt Conduct nicht, %@ zu steuern";
+"problem.notAnswering" = "%@ antwortet nicht";
+"problem.noYouTube" = "Kein YouTube-Tab ist offen";
+"problem.needsJavaScript" = "Nicht angekommen: Erlaube JavaScript in %@ oder hol YouTube nach vorn";
+"problem.bringToFront" = "Nicht angekommen: Hol YouTube in %@ nach vorn";
+"problem.failed" = "%@ hat den Befehl nicht angenommen";
+
+/* Browsers */
+"browser.title" = "YouTube im Browser";
+"browser.safari" = "Für volle Kontrolle: Einstellungen > Entwickler > JavaScript von Apple Events erlauben";
+"browser.chromium" = "Für volle Kontrolle, in jedem Profil: Ansicht > Entwickler > JavaScript von Apple Events erlauben";
+"browser.limited" = "Geht, solange YouTube spielt oder der vordere Tab ist";
+"browser.front" = "Geht nur, solange YouTube der vordere Tab ist";
+"browser.help" = "Ohne das muss Conduct YouTube kurz nach vorn holen und erkennt bei mehreren Tabs nicht, welcher spielt.";

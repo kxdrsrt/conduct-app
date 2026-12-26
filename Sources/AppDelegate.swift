@@ -1,131 +1,83 @@
 import Cocoa
 import Carbon
-import UserNotifications
+import Combine
 
 class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusBarController: StatusBarController!
     private var mediaKeyTap: MediaKeyTap!
-    private var musicController: (any MusicControllerProtocol)?
-    private var autoController: AutoController? // Cached to preserve sticky resolution
+    private let autoController = AutoController()
+    /// Player that is being launched for a press of play, further presses wait for it.
+    private var launching: MusicApp?
+    private var permissionTimer: Timer?
+    private var playingBeforeSleep: MusicApp?
+    private var settingsObservation: AnyCancellable?
+    /// The shortcut that is registered now, nil for none.
+    private var hotkey: [Int]?
     private var hotkeyRef: EventHotKeyRef?
     private var hotkeyHandlerRef: EventHandlerRef?
 
-    // Double-tap detection (only accessed on main queue)
-    private var lastNextTapTime: Date = .distantPast
-    private var lastPrevTapTime: Date = .distantPast
-    private let doubleTapInterval: TimeInterval = 0.4
-
     func applicationDidFinishLaunching(_ notification: Notification) {
-        #if DEBUG
-        print("[AppDelegate] applicationDidFinishLaunching - starting")
-        #endif
-        // Install a minimal main menu so standard shortcuts (⌘Q to quit) work
-        // whenever the app is active - e.g. while the Settings window is focused.
+        let launchEvent = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = launchEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+            == OSType(keyAELaunchedAsLogInItem)
+
         setupMainMenu()
-
-        // Initialize preferences with defaults
         Preferences.shared.registerDefaults()
+        LaunchAtLoginManager.removeLegacyAgent()
+        UpdateController.shared.start()
 
-        // Reconcile the stored launch-at-login preference with the real system
-        // state (the user may have toggled it in System Settings while we were off).
-        LaunchAtLoginManager.synchronize()
-
-        // Set up the music controller for the selected app
-        updateMusicController()
-
-        // Set up status bar
-        statusBarController = StatusBarController(
-            onAppSelected: { [weak self] app in
-                Preferences.shared.selectedApp = app
-                self?.updateMusicController()
-            },
-            onVolumeKeysToggled: { [weak self] enabled in
-                Preferences.shared.controlVolumeKeys = enabled
-                self?.mediaKeyTap.setInterceptVolumeKeys(enabled)
-            }
-        )
-
-        // Set up media key interception
+        statusBarController = StatusBarController { [weak self] in
+            self?.autoController.resolve { AppStatus.shared.autoTarget = $0 }
+        }
         mediaKeyTap = MediaKeyTap(delegate: self)
-        mediaKeyTap.setInterceptVolumeKeys(Preferences.shared.controlVolumeKeys)
-        // Listen for settings changes from SwiftUI Settings window
-        NotificationCenter.default.addObserver(self,
-            selector: #selector(settingsDidChange),
-            name: .settingsChanged,
-            object: nil)
 
-        // Listen for wake notifications (play on wake)
-        NSWorkspace.shared.notificationCenter.addObserver(self,
-            selector: #selector(systemDidWake),
-            name: NSWorkspace.didWakeNotification,
-            object: nil)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(applySettings), name: .settingsChanged, object: nil)
+        // Whoever changes a setting (menu, window, shortcut) only stores it, this applies it
+        settingsObservation = center.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.applySettings() }
+        center.addObserver(self, selector: #selector(cycleTargetApp), name: .cycleTargetApp, object: nil)
 
-        // Listen for cycle target app hotkey
-        NotificationCenter.default.addObserver(self,
-            selector: #selector(cycleTargetApp),
-            name: .cycleTargetApp,
-            object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(systemWillSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
 
-        // Listen for relaunch requests from a second instance (e.g. Spotlight)
-        // so we can surface the splash window when the app is reopened.
-        DistributedNotificationCenter.default().addObserver(self,
-            selector: #selector(handleShowSplashRequest),
-            name: Notification.Name("com.conduct.app.showSplash"),
-            object: nil)
+        // A second instance (opened from Spotlight, for example) asks us to show ourselves and quits
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showMainWindow),
+            name: Notification.Name("com.conduct.app.showSplash"), object: nil)
 
-        // Register global hotkey
-        registerGlobalHotkey()
+        applySettings()
+        syncEventTap()
 
-        // Apply hide menu bar icon preference
-        updateMenuBarVisibility()
-
-        // Show onboarding first if needed, then request permissions after completion.
-        // If onboarding was already completed, go straight to permission check.
-        if #available(macOS 13.0, *), !OnboardingWindowController.shared.hasCompletedOnboarding {
-            OnboardingWindowController.shared.show { [weak self] in
-                self?.checkAccessibilityPermission()
-                self?.showSplashIfNeeded()
-            }
-        } else {
-            checkAccessibilityPermission()
-            #if DEBUG
-            print("[AppDelegate] onboarding complete, calling showSplashIfNeeded")
-            #endif
-            if #available(macOS 13.0, *) {
-                showSplashIfNeeded()
-            }
+        if !WelcomeWindowController.shared.wasSeen {
+            WelcomeWindowController.shared.show()
+        } else if !Permissions.accessibility {
+            // Nothing works without it, for example after an update. Say so, also at login
+            SettingsWindowController.shared.show(.access)
+        } else if !atLogin && Preferences.shared.showSplashOnLaunch {
+            SettingsWindowController.shared.show()
         }
     }
 
-    @available(macOS 13.0, *)
-    private func showSplashIfNeeded() {
-        #if DEBUG
-        print("[AppDelegate] showSplashIfNeeded: showSplashOnLaunch=\(Preferences.shared.showSplashOnLaunch)")
-        #endif
-        guard Preferences.shared.showSplashOnLaunch else { return }
-        SplashWindowController.shared.show()
-    }
-
-    @objc private func settingsDidChange() {
-        updateMusicController()
+    /// Applies everything that is stored. Cheap and safe to call at any time.
+    @objc private func applySettings() {
         mediaKeyTap.setInterceptVolumeKeys(Preferences.shared.controlVolumeKeys)
         registerGlobalHotkey()
-        updateMenuBarVisibility()
+        WindowPolicy.update()
+        statusBarController.setVisible(!Preferences.shared.hideMenuBarIcon)
+        AppStatus.shared.objectWillChange.send()
     }
 
-    private func updateMusicController() {
-        let app = Preferences.shared.selectedApp
-        if app == .auto {
-            // Reuse cached AutoController to preserve sticky resolution
-            if autoController == nil {
-                autoController = AutoController()
-            }
-            musicController = autoController
-        } else {
-            autoController = nil
-            musicController = MusicControllerFactory.controller(for: app)
-        }
+    @objc private func showMainWindow() {
+        SettingsWindowController.shared.show()
+    }
+
+    /// The user opened the app again while it runs.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { showMainWindow() }
+        return true
     }
 
     // MARK: - Main Menu
@@ -134,87 +86,71 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// equivalent through the main menu, so without this the shortcut does nothing
     /// when one of the app's windows (Settings, splash) is focused.
     private func setupMainMenu() {
-        let mainMenu = NSMenu()
-
-        let appMenuItem = NSMenuItem()
-        mainMenu.addItem(appMenuItem)
-
-        let appName = (Bundle.main.infoDictionary?["CFBundleName"] as? String) ?? "Conduct"
-        let appMenu = NSMenu(title: appName)
-        appMenu.addItem(
-            withTitle: L("menu.close"),
-            action: #selector(NSWindow.performClose(_:)),
-            keyEquivalent: "w"
-        )
-        appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(
-            withTitle: L("menu.quit"),
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        )
-        appMenuItem.submenu = appMenu
-
-        NSApp.mainMenu = mainMenu
-    }
-
-    // MARK: - Menu Bar Visibility
-
-    private func updateMenuBarVisibility() {
-        let hide = Preferences.shared.hideMenuBarIcon
-        #if DEBUG
-        print("[AppDelegate] updateMenuBarVisibility: hide=\(hide)")
-        #endif
-
-        // Only touch activation policy when the icon is being shown (hide=false).
-        // When hiding, leave the policy as-is - the app runs silently without
-        // forcing a Dock icon. Windows set .regular themselves when shown, and
-        // windowWillClose restores .accessory when the last window is dismissed.
-        if #available(macOS 13.0, *) {
-            if !hide {
-                let settingsOpen = SettingsWindowController.shared.isWindowVisible
-                let splashOpen = SplashWindowController.shared.isWindowVisible
-                if !settingsOpen && !splashOpen {
-                    NSApp.setActivationPolicy(.accessory)
-                }
-            }
+        let main = NSMenu()
+        func addMenu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+            let menu = NSMenu(title: title)
+            menu.items = items
+            let item = NSMenuItem()
+            item.submenu = menu
+            main.addItem(item)
+            return menu
         }
-
-        statusBarController?.setVisible(!hide)
-    }
-
-    // Called when the user clicks the Dock icon (only visible when menu bar icon is hidden).
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if #available(macOS 13.0, *) {
-            if !flag {
-                SplashWindowController.shared.show()
-            }
+        func item(_ key: String, _ action: Selector, _ shortcut: String = "", target: AnyObject? = nil) -> NSMenuItem {
+            let item = NSMenuItem(title: L(key), action: action, keyEquivalent: shortcut)
+            item.target = target
+            return item
         }
-        return false
+        _ = addMenu(AppInfo.name, [
+            item("menu.about", #selector(showAbout), target: self),
+            .separator(),
+            item("menu.settings", #selector(showMainWindow), ",", target: self),
+            .separator(),
+            item("menu.hide", #selector(NSApplication.hide(_:)), "h"),
+            item("menu.quit", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        NSApp.windowsMenu = addMenu(L("menu.window"), [
+            item("menu.minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("menu.close", #selector(NSWindow.performClose(_:)), "w"),
+        ])
+        NSApp.mainMenu = main
     }
 
-    // Triggered when a second instance is launched (e.g. via Spotlight) while the
-    // app is already running in the menu bar. Surfaces the splash window.
-    @objc private func handleShowSplashRequest() {
-        if #available(macOS 13.0, *) {
-            DispatchQueue.main.async {
-                SplashWindowController.shared.show()
-            }
-        }
-    }
+    @objc private func showAbout() { SettingsWindowController.shared.show(.about) }
 
     // MARK: - Play on Wake
 
-    @objc private func systemDidWake(_ notification: Notification) {
+    @objc private func systemWillSleep(_ notification: Notification) {
+        playingBeforeSleep = nil
         guard Preferences.shared.playOnWake else { return }
+        // macOS waits for this method, so ask now but never for long
+        var found: MusicApp?
+        let done = DispatchSemaphore(value: 0)
+        appleScriptQueue.async {
+            found = MusicApp.effectivePriority.first { Players.scripted[$0]?.isPlaying(timeout: 1) ?? false }
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 3) == .success { playingBeforeSleep = found }
+    }
+
+    @objc private func systemDidWake(_ notification: Notification) {
+        syncEventTap()
+        // Only what played before, and only if that player is still open. Otherwise stay silent.
+        guard Preferences.shared.playOnWake, let app = playingBeforeSleep else { return }
+        playingBeforeSleep = nil
         // Small delay for audio system to initialize
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            self?.musicController?.playPause()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            Players.scripted[app]?.play()
         }
     }
 
     // MARK: - Global Hotkey
 
     private func registerGlobalHotkey() {
+        let p = Preferences.shared
+        let wanted = p.globalHotkeyEnabled ? [p.globalHotkeyKeyCode, p.globalHotkeyModifiers] : nil
+        guard wanted != hotkey else { return }
+        hotkey = wanted
+
         // Unregister existing hotkey and handler
         if let ref = hotkeyRef {
             UnregisterEventHotKey(ref)
@@ -252,156 +188,52 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func cycleTargetApp() {
-        let allApps = MusicApp.allCases.filter { $0 != .auto }
-        let current = Preferences.shared.selectedApp
-        guard let idx = allApps.firstIndex(of: current) else {
-            // Currently in Auto mode - cycle to first app
-            if let first = allApps.first {
-                Preferences.shared.selectedApp = first
-                updateMusicController()
-                statusBarController?.refreshMenu()
-                if Preferences.shared.notifyOnSwitch {
-                    showSwitchNotification(to: first)
-                }
-            }
-            return
-        }
-        let nextIdx = (idx + 1) % allApps.count
-        let nextApp = allApps[nextIdx]
-        Preferences.shared.selectedApp = nextApp
-        updateMusicController()
-        statusBarController?.refreshMenu()
-
-        if Preferences.shared.notifyOnSwitch {
-            showSwitchNotification(to: nextApp)
-        }
+        let app = MusicApp.next(after: Preferences.shared.selectedApp)
+        Preferences.shared.selectedApp = app
+        SwitchNotifier.show("notify.routing", app)
     }
 
     // MARK: - Pause Others
 
-    /// Whether the given controller targets a browser-based app (e.g. YouTube).
-    /// Browser-based targets are independent and shouldn't trigger pausing native players.
-    private func isBrowserBasedController(_ controller: any MusicControllerProtocol) -> Bool {
-        if controller is YouTubeController { return true }
-        if let auto = controller as? AutoController,
-           let resolved = auto.resolvedBundleIdentifier,
-           resolved == "youtube" {
-            return true
-        }
-        return false
-    }
-
-    private func pauseOtherApps(except target: any MusicControllerProtocol) {
-        guard Preferences.shared.pauseOthersOnPlay else { return }
-
-        // Get the effective bundle ID - for AutoController, use the resolved target
-        let targetBundle: String
-        if let auto = target as? AutoController,
-           let resolved = auto.resolvedBundleIdentifier {
-            targetBundle = resolved
-        } else {
-            targetBundle = target.bundleIdentifier
-        }
-
-        for app in MusicApp.allCases where app != .auto && app.rawValue != targetBundle {
-            if app.isBrowserBased { continue }
-            guard NSRunningApplication.runningApplications(withBundleIdentifier: app.rawValue).first != nil else { continue }
-
-            let appName: String
-            switch app {
-            case .appleMusic: appName = "Music"
-            case .spotify: appName = "Spotify"
-            case .doppler: appName = "Doppler"
-            case .vox: appName = "VOX"
-            case .swinsian: appName = "Swinsian"
-            case .cider: appName = "Cider"
-            case .daftCloud: appName = "DaftCloud"
-            default: continue
-            }
-
-            appleScriptQueue.async {
-                let script = NSAppleScript(source: """
-                    if application "\(appName)" is running then
-                        tell application "\(appName)"
-                            if player state is playing then pause
-                        end tell
-                    end if
-                """)
-                var error: NSDictionary?
-                script?.executeAndReturnError(&error)
-            }
-        }
-    }
-
-    // MARK: - Switch Notification
-
-    private func showSwitchNotification(to app: MusicApp) {
-        guard Preferences.shared.notifyOnSwitch else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Conduct"
-        content.body = "Now routing media keys to \(app.displayName)"
-        let request = UNNotificationRequest(identifier: "conduct-switch", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+    /// Pauses the other native players. A target in the browser is independent and pauses nobody.
+    private func pauseOtherApps(except target: MusicApp) {
+        guard Preferences.shared.pauseOthersOnPlay, !target.isBrowserBased else { return }
+        for (app, player) in Players.scripted where app != target && player.isRunning { player.pause() }
     }
 
     // MARK: - Accessibility
 
-    private func checkAccessibilityPermission() {
-        let trusted = AXIsProcessTrusted()
-        if trusted {
-            mediaKeyTap.start()
-            triggerAutomationPermission()
+    /// Keeps the event tap in step with the permission, for as long as the app runs: it may be
+    /// granted at any time, or taken away while the tap is active.
+    private func syncEventTap() {
+        let wasActive = mediaKeyTap.isActive
+        if Permissions.accessibility {
+            if mediaKeyTap.start() && !wasActive { triggerAutomationPermission() }
         } else {
-            promptForAccessibility()
+            mediaKeyTap.stop()
         }
+        if AppStatus.shared.isListening != mediaKeyTap.isActive { AppStatus.shared.isListening = mediaKeyTap.isActive }
+        // Often while waiting for the user, rarely once it works
+        permissionTimer?.invalidate()
+        let interval: TimeInterval = mediaKeyTap.isActive ? 15 : 2
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in self?.syncEventTap() }
+        timer.tolerance = interval / 4
+        RunLoop.main.add(timer, forMode: .common)
+        permissionTimer = timer
     }
 
-    private func promptForAccessibility() {
-        // Show prompt and open System Settings
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
+    private var askedForAutomation = false
 
-        // Poll for permission grant (stop after 5 minutes to avoid resource leak)
-        var attempts = 0
-        Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
-            attempts += 1
-            if AXIsProcessTrusted() {
-                timer.invalidate()
-                self?.mediaKeyTap.start()
-                self?.triggerAutomationPermission()
-            } else if attempts >= 300 {
-                timer.invalidate()
-            }
-        }
-    }
-
-    /// Sends a harmless AppleScript to the selected music app to trigger
-    /// the macOS Automation permission prompt early (on launch rather than first key press)
+    /// Asks the open players a harmless question, so that macOS shows its Automation prompt
+    /// now and not at the first key press.
     private func triggerAutomationPermission() {
-        let app = Preferences.shared.selectedApp
-        guard app != .auto && app != .youtube else { return }
-
-        let appName: String
-        switch app {
-        case .appleMusic: appName = "Music"
-        case .spotify: appName = "Spotify"
-        case .doppler: appName = "Doppler"
-        case .vox: appName = "VOX"
-        case .swinsian: appName = "Swinsian"
-        case .cider: appName = "Cider"
-        case .daftCloud: appName = "DaftCloud"
-        default: return
-        }
-
-        appleScriptQueue.async {
-            // A no-op query that triggers the permission prompt without side effects
-            let script = NSAppleScript(source: """
-                if application "\(appName)" is running then
-                    tell application "\(appName)" to get name
-                end if
-            """)
-            var error: NSDictionary?
-            script?.executeAndReturnError(&error)
+        guard !askedForAutomation else { return }
+        askedForAutomation = true
+        let selected = Preferences.shared.selectedApp
+        if selected == .auto {
+            autoController.resolve(permissionTimeout: 60) { AppStatus.shared.autoTarget = $0 }
+        } else if let player = Players.scripted[selected] {
+            appleScriptQueue.async { _ = player.isPlaying(timeout: 60) }
         }
     }
 }
@@ -409,126 +241,61 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 // MARK: - MediaKeyTapDelegate
 
 extension AppDelegate: MediaKeyTapDelegate {
-    func mediaKeyTap(_ tap: MediaKeyTap, receivedEvent event: MediaKeyEvent) {
-        guard let controller = musicController else { return }
+    func mediaKeyTapCanControlVolume(_ tap: MediaKeyTap) -> Bool {
+        let selected = Preferences.shared.selectedApp
+        return Players.controller(for: selected)?.isRunning ?? autoController.canControlVolume
+    }
 
-        // For play/pause, launch the app if it's not running
-        if case .playPause = event, !controller.isRunning {
-            // Only pause other apps for native players (not browser-based like YouTube)
-            if !isBrowserBasedController(controller) {
-                pauseOtherApps(except: controller)
-            }
-            launchApp(controller.bundleIdentifier)
-            // Poll until app is running, then send play (max 10s)
-            var pollCount = 0
-            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { timer in
-                pollCount += 1
-                if controller.isRunning {
-                    timer.invalidate()
-                    controller.playPause()
-                } else if pollCount >= 20 {
-                    timer.invalidate()
-                }
-            }
+    func mediaKeyTap(_ tap: MediaKeyTap, receivedEvent event: MediaKeyEvent) {
+        let selected = Preferences.shared.selectedApp
+        guard selected == .auto else { return perform(event, on: selected) }
+
+        let previous = autoController.target
+        autoController.resolve(forVolume: event.isVolume) { [weak self] app in
+            if AppStatus.shared.autoTarget != app { AppStatus.shared.autoTarget = app }
+            if let app = app, let previous = previous, app != previous { SwitchNotifier.show("notify.autoSwitched", app) }
+            self?.perform(event, on: app)
+        }
+    }
+
+    /// - app: the target, nil if Auto mode found no open player
+    private func perform(_ event: MediaKeyEvent, on app: MusicApp?) {
+        guard let app = app, let player = Players.controller(for: app), player.isRunning else {
+            if case .playPause = event { launchAndPlay(app ?? preferredInstalledApp) }
             return
         }
-
-        // For other commands, only send if app is running
-        guard controller.isRunning else { return }
-
-        switch event {
-        case .playPause:
-            controller.playPause()
-            // Only pause other apps for native players (not browser-based like YouTube)
-            if !isBrowserBasedController(controller) {
-                pauseOtherApps(except: controller)
-            }
-        case .next:
-            handleNextKey(controller: controller)
-        case .previous:
-            handlePreviousKey(controller: controller)
-        case .volumeUp:
-            controller.volumeUp()
-        case .volumeDown:
-            controller.volumeDown()
-        case .mute:
-            controller.mute()
-        }
+        // A player that is being launched plays by itself as soon as it is ready
+        if event == .playPause && launching == app { return }
+        player.perform(event)
+        if event == .playPause { pauseOtherApps(except: app) }
     }
 
-    // MARK: - Double-Tap Handling
-
-    private func handleNextKey(controller: any MusicControllerProtocol) {
-        let now = Date()
-        let action = Preferences.shared.doubleTapAction
-
-        if action != "none" && now.timeIntervalSince(lastNextTapTime) < doubleTapInterval {
-            // Double-tap detected - first tap already sent one skip, send one more = 2 total
-            lastNextTapTime = .distantPast
-            switch action {
-            case "skipTwo":
-                controller.nextTrack()
-            default:
-                controller.nextTrack()
-            }
-        } else {
-            lastNextTapTime = now
-            controller.nextTrack()
-        }
+    /// The first installed player in the user's order that Auto mode may use.
+    private var preferredInstalledApp: MusicApp {
+        let ignored = Preferences.shared.ignoredApps
+        return MusicApp.effectivePriority.first {
+            !$0.isBrowserBased && !ignored.contains($0.rawValue) && $0.isInstalled
+        } ?? .appleMusic
     }
 
-    private func handlePreviousKey(controller: any MusicControllerProtocol) {
-        let now = Date()
-        let action = Preferences.shared.doubleTapAction
+    /// Opens a player and starts playback once it is ready (waits up to 15 s).
+    private func launchAndPlay(_ app: MusicApp) {
+        guard launching == nil, let player = Players.scripted[app],
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.rawValue) else { return }
+        launching = app
+        autoController.setTarget(app)
+        AppStatus.shared.autoTarget = app
+        pauseOtherApps(except: app)
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
 
-        if action != "none" && now.timeIntervalSince(lastPrevTapTime) < doubleTapInterval {
-            // Double-tap detected - first tap already sent one back, send one more = 2 total
-            lastPrevTapTime = .distantPast
-            switch action {
-            case "restartPlaylist":
-                controller.previousTrack()
-            default:
-                controller.previousTrack()
-            }
-        } else {
-            lastPrevTapTime = now
-            controller.previousTrack()
-        }
-    }
-
-    private func launchApp(_ bundleIdentifier: String) {
-        guard bundleIdentifier != "youtube" else { return }
-
-        // For Auto mode, launch the highest-priority installed app (or Apple Music as fallback)
-        let targetBundle: String
-        if bundleIdentifier == "auto" {
-            let priority = Preferences.shared.autoPriority
-            let ignoredApps = Set(Preferences.shared.ignoredApps)
-            // Find first installed non-ignored app from priority list
-            var found: String?
-            if !priority.isEmpty {
-                for raw in priority {
-                    guard !ignoredApps.contains(raw), raw != "youtube" else { continue }
-                    if let app = MusicApp(rawValue: raw), app.isInstalled {
-                        found = raw
-                        break
-                    }
-                }
-            }
-            // Fallback: first installed non-ignored app
-            if found == nil {
-                for app in MusicApp.selectablePlayers where !ignoredApps.contains(app.rawValue) {
-                    if app.isBrowserBased { continue }
-                    if app.isInstalled { found = app.rawValue; break }
-                }
-            }
-            targetBundle = found ?? MusicApp.appleMusic.rawValue
-        } else {
-            targetBundle = bundleIdentifier
-        }
-
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: targetBundle) {
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        var attempts = 0
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
+            attempts += 1
+            guard player.isReady || attempts >= 30 else { return }
+            timer.invalidate()
+            self?.launching = nil
+            // Not play/pause: a player that starts to play by itself must not be stopped again
+            if player.isReady { player.play() }
         }
     }
 }
