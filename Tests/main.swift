@@ -194,15 +194,14 @@ do {
     let firefox = Browser.all.first { $0.id == "org.mozilla.firefox" }!
     final class Fake {
         var browsers: [Browser] = [], loud: [Browser] = [], tabs: [String: String] = [:], title = ""
-        var states: [Int: String] = [:], javaScript = true, permission = Permissions.Automation.allowed
+        var states: [Int: String] = [:], javaScript = true, permission = Permissions.Automation.allowed, systemEvents = Permissions.Automation.allowed
         var log: [String] = []
         func text(_ s: String) -> Result<NSAppleEventDescriptor, ScriptError> { .success(NSAppleEventDescriptor(string: s)) }
         var world: YouTubeController.World {
             var w = YouTubeController.World()
             w.browsers = { self.browsers }; w.pid = { pid_t($0.name.count) }; w.step = { 5 }
             w.assertions = { self.loud.map { .init(pid: pid_t($0.name.count), name: $0.usesWebKit ? "app<application.\($0.id).1.2(501)>1:WebKit Media Playback" : "Playing audio") } }
-            w.permission = { _ in self.permission }
-            w.askPermission = { self.log.append("ask \($0.name)") }
+            w.permission = { $0 == "com.apple.systemevents" ? self.systemEvents : self.permission }
             w.postKey = { guard SystemMediaKey.code(for: $0) != nil else { return false }; self.log.append("macOS"); return true }
             w.run = { source, label in
                 if label.hasSuffix(" JavaScript") {
@@ -254,9 +253,38 @@ do {
     f = Fake(); f.browsers = [chrome]; f.permission = .denied
     check(f.go() == .notAllowed("Google Chrome") && f.log.isEmpty, "missing permission is reported")
     f.permission = .notAsked
-    check(f.go() == .notAllowed("Google Chrome") && f.log == ["ask Google Chrome"], "asks beside it, does not wait")
+    check(f.go() == .notAllowed("Google Chrome") && f.log.isEmpty, "not yet allowed counts as not arrived")
+    f = Fake(); f.browsers = [chrome]; f.tabs = ["Google Chrome": two]; f.javaScript = false; f.systemEvents = .notAsked
+    check(f.go() == .notAllowed("System Events") && f.log.isEmpty, "no shortcut without System Events")
     f = Fake(); f.browsers = [chrome]
     check(f.go() == .noYouTube && f.log.isEmpty, "no YouTube tab: nothing is sent, so Music never opens")
+}
+
+// MARK: An open question of macOS must not hold up the keys
+do {
+    let answer = DispatchSemaphore(value: 0)
+    var looks: [String] = []
+    let gate = AutomationGate { id, mayPrompt in
+        DispatchQueue.main.sync { looks.append("\(id) \(mayPrompt)") }
+        if id == "blocked" { answer.wait() } // macOS shows a question about something else
+        return mayPrompt || id == "known" ? .allowed : .notAsked
+    }
+    func timed(_ id: String) -> (Permissions.Automation, TimeInterval) {
+        var state = Permissions.Automation.denied
+        let start = Date(), done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { state = gate.state(of: id); done.signal() }
+        while done.wait(timeout: .now()) != .success { RunLoop.main.run(until: Date() + 0.01) }
+        return (state, Date().timeIntervalSince(start))
+    }
+    check(timed("known").0 == .allowed, "allowed")
+    let first = timed("blocked"), second = timed("blocked")
+    check(first.0 == .notAsked && first.1 < 1, "waits only a moment: \(first.1)")
+    check(second.0 == .notAsked && second.1 < 0.2, "then not at all: \(second.1)")
+    check(timed("known").1 < 0.2, "others are not affected")
+    answer.signal(); RunLoop.main.run(until: Date() + 0.3)
+    check(timed("new").0 == .notAsked, "never asked: macOS asks beside it")
+    RunLoop.main.run(until: Date() + 0.3)
+    check(timed("new").0 == .allowed && looks.filter { $0 == "new true" }.count == 1, "asked once, the answer counts at once")
 }
 
 // MARK: A key handed to macOS

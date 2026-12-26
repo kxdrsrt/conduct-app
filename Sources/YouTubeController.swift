@@ -15,8 +15,8 @@ final class YouTubeController: MusicControllerProtocol {
     struct World {
         var browsers: () -> [Browser] = { Browser.all.filter { $0.runningApp != nil } }
         var assertions: () -> [AudioActivity.Assertion] = AudioActivity.assertions
-        var permission: (Browser) -> Permissions.Automation = { Permissions.automation(for: $0.id) }
-        var askPermission: (Browser) -> Void = { Permissions.askForAutomation($0.id) }
+        /// Bundle ID. Never waits for the user.
+        var permission: (String) -> Permissions.Automation = AutomationGate.shared.state
         var pid: (Browser) -> pid_t? = { $0.runningApp?.processIdentifier }
         var run: (String, String) -> Result<NSAppleEventDescriptor, ScriptError> = ScriptRunner.execute
         var postKey: (MediaKeyEvent) -> Bool = SystemMediaKey.post
@@ -56,13 +56,9 @@ final class YouTubeController: MusicControllerProtocol {
 
     private func tabs(in browser: Browser) -> Result<[YouTubeTab], ScriptError> {
         if let script = BrowserScripts.tabs(browser) {
-            // While macOS asks the user, a script would hang. Ask beside it and go on without the answer
-            switch world.permission(browser) {
+            switch world.permission(browser.id) {
             case .allowed: break
-            case .notAsked:
-                world.askPermission(browser)
-                return .failure(ScriptError(code: Int(errAEEventNotPermitted), message: "asking"))
-            case .denied: return .failure(ScriptError(code: Int(errAEEventNotPermitted), message: ""))
+            case .notAsked, .denied: return .failure(ScriptError(code: Int(errAEEventNotPermitted), message: ""))
             case .appClosed: return .success([])
             }
             return world.run(script, browser.name).map { YouTubeTab.parse($0.stringValue ?? "") }
@@ -106,6 +102,8 @@ final class YouTubeController: MusicControllerProtocol {
 
     /// - Returns: nil if it worked
     private func pressShortcut(_ event: MediaKeyEvent, _ tabs: [YouTubeTab], _ browser: Browser, _ pid: pid_t) -> DeliveryProblem? {
+        // System Events starts by itself when it is needed, so "closed" is fine
+        guard [.allowed, .appClosed].contains(world.permission("com.apple.systemevents")) else { return .notAllowed("System Events") }
         guard let tab = tabs.first(where: \.isFront) ?? tabs.first(where: { $0.index == lastTab[browser.id]?.index && $0.window == lastTab[browser.id]?.window })
                 ?? tabs.first else { return .noYouTube }
         var oldTab: String?

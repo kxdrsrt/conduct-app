@@ -10,7 +10,7 @@
 
 | Player | Play, next, previous | Volume | State |
 | --- | --- | --- | --- |
-| Spotify | AppleScript | yes | Tested 2026-12-26, reacts in under 0.1 s. Volume expected |
+| Spotify | AppleScript | yes | Tested 2026-12-26, reacts in under 0.1 s, volume and mute |
 | Apple Music | AppleScript | yes | Expected |
 | VOX | AppleScript, words checked against another project | yes | Unknown |
 | Swinsian | AppleScript, commands as in its documentation | not documented | Unknown |
@@ -32,6 +32,8 @@ YouTube Music, volume and mute in the browser are built and expected to work, no
 
 ### What the tests showed
 
+- While macOS shows a permission question, every script and every look at permissions waits for the answer. That stopped all keys, so
+  permissions are now looked up beside the key press.
 - A key passed on to macOS goes to the app that is "Now Playing". With Spotify open and paused, Chrome never got it (9 of 9 keys went
   to Spotify), Safari did, but only while it was heard and shortly after. So this way is used only for WebKit browsers that are heard.
 - An open sound output does not mean sound: WebKit keeps it open long after. The reasons apps give macOS to stay awake are reliable.
@@ -39,9 +41,10 @@ YouTube Music, volume and mute in the browser are built and expected to work, no
 
 ## Next
 
-1. **Try the rest.** Edge, Search, Apple Music, YouTube Music, volume keys, sleep and wake.
-2. **A fixed signature for releases.** Releases are signed ad hoc, so every update loses the Accessibility permission. A Developer
-   ID would solve it.
+1. **Try the rest.** Edge, Search, Apple Music, YouTube Music, volume in the browser, sleep and wake. Spotify playing on another
+   device (Connect) keeps its volume at 100 there and did not take the volume keys: find out whether Conduct can tell, and say so.
+2. **A fixed signature for releases.** The workflow is ready and stops without a certificate. Missing: the certificate itself as a
+   repository secret (self-signed keeps the permissions, a Developer ID also removes the warning at the first start).
 3. **Players Conduct does not know** (Tidal, Deezer, Qobuz, Amazon Music, Podcasts, web apps). Passing the key on to macOS is not
    reliable while another player is open. To find out: which of them can be reached another way, for example through their menu bar.
 

@@ -38,14 +38,14 @@ final class AutoController {
     }
 
     /// Finds the target in the background and reports it on the main thread.
-    func resolve(forVolume: Bool = false, permissionTimeout: Int = 3, _ done: @escaping (MusicApp?) -> Void) {
+    func resolve(forVolume: Bool = false, _ done: @escaping (MusicApp?) -> Void) {
         if forVolume, let target = target, Date().timeIntervalSince(targetDate) < volumeCache,
            Players.controller(for: target)?.isRunning == true {
             targetDate = Date()
             return done(target)
         }
         appleScriptQueue.async { [self] in
-            let found = detect(timeout: permissionTimeout)
+            let found = detect()
             last = found ?? last
             DispatchQueue.main.async { [self] in
                 target = found ?? target
@@ -61,10 +61,10 @@ final class AutoController {
         appleScriptQueue.async { [self] in last = app }
     }
 
-    private func detect(timeout: Int) -> MusicApp? {
+    private func detect() -> MusicApp? {
         let priority = MusicApp.effectivePriority
         let running = nativeCandidates
-        let playing = running.filter { Players.scripted[$0]?.isPlaying(timeout: timeout) ?? false }
+        let playing = running.filter { Players.scripted[$0]?.isPlaying(timeout: 1) ?? false }
 
         // Looking through all browser tabs is slow, so only if the answer depends on it
         var open = running, audible = playing

@@ -62,12 +62,14 @@ struct PlayerScript {
         """
     }
 
+    /// Spotify rounds down, the last line evens that out. Otherwise up is a smaller step than down.
     func changeVolume(by step: Int) -> String {
         """
         set newLevel to (\(volume)) + (\(step))
         if newLevel > 100 then set newLevel to 100
         if newLevel < 0 then set newLevel to 0
         set \(volume) to newLevel
+        if (\(volume)) < newLevel and newLevel < 100 then set \(volume) to newLevel + 1
         """
     }
 
@@ -126,6 +128,7 @@ final class ScriptedPlayer: MusicControllerProtocol {
     private func mute() {
         if let toggle = script.muteToggle { return send(toggle) }
         appleScriptQueue.async { [self] in
+            guard mayControl(reports: true) else { return }
             let source = script.source(script.toggleMute(restoring: volumeBeforeMute ?? PlayerScript.quietVolume))
             let result = ScriptRunner.execute(source, label: app.rawValue)
             if let old = try? result.get().int32Value, old > 0 { volumeBeforeMute = Int(old) }
@@ -134,24 +137,34 @@ final class ScriptedPlayer: MusicControllerProtocol {
     }
 
     /// Asks the player. Call it on `appleScriptQueue`.
-    /// The first question makes macOS ask for the Automation permission.
     func isPlaying(timeout: Int = 3) -> Bool {
-        guard isRunning else { return false }
+        guard isRunning, AutomationGate.shared.isAllowed(app.rawValue) else { return false }
         let answer = ScriptRunner.execute(script.source("return (\(script.playing))", timeout: timeout), label: app.rawValue)
         return (try? answer.get().booleanValue) ?? false
     }
 
     private func send(_ body: String, timeout: Int = 3, reports: Bool = true) {
         appleScriptQueue.async { [self] in
-            guard isRunning else { return }
+            guard isRunning, mayControl(reports: reports) else { return }
             let result = ScriptRunner.execute(script.source(body, timeout: timeout), label: app.rawValue)
             if reports { report(result) }
         }
     }
 
+    private func mayControl(reports: Bool) -> Bool {
+        let allowed = AutomationGate.shared.isAllowed(app.rawValue)
+        if !allowed && reports {
+            DispatchQueue.main.async { [self] in AppStatus.shared.report(.notAllowed(app.displayName)) }
+        }
+        return allowed
+    }
+
     private func report(_ result: Result<NSAppleEventDescriptor, ScriptError>) {
         var problem: DeliveryProblem?
-        if case .failure(let error) = result { problem = error.problem(app.displayName) }
+        if case .failure(let error) = result {
+            problem = error.problem(app.displayName)
+            if case .notAllowed = problem { AutomationGate.shared.forget(app.rawValue) }
+        }
         DispatchQueue.main.async { AppStatus.shared.report(problem) }
     }
 }

@@ -20,7 +20,7 @@ All notable changes to Conduct are documented here.
 - YouTube: never types into another page, right shortcuts for YouTube Music, stays in full screen
 - The hint "Conduct - Media Key Router" no longer gets stuck on the screen
 - A second instance always quits, two would both react to every key
-- A hung player no longer blocks all further commands
+- A hung player, or an open question of macOS about permissions, no longer blocks the keys
 - Apple Music: play from stop works in every system language and leaves shuffle alone
 - The shortcut to switch apps skips apps that are not installed and returns to Auto
 - Notifications ask for their permission (now off by default, they never appeared before)
@@ -31,6 +31,7 @@ All notable changes to Conduct are documented here.
 
 ### Changed
 
+- Releases are signed with a fixed certificate, so updates keep the permissions from then on
 - Settings with a sidebar: General, Player, Keys, Access, About
 - One page of introduction instead of five, the permission is asked for with a click
 - The menu shows the current target and only installed players, and the icon is faint while access is missing

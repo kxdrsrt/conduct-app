@@ -229,11 +229,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func triggerAutomationPermission() {
         guard !askedForAutomation else { return }
         askedForAutomation = true
+        // Also the players that a press of play may have to pause
+        appleScriptQueue.async {
+            for player in Players.scripted.values where player.isRunning { _ = AutomationGate.shared.isAllowed(player.app.rawValue) }
+        }
         let selected = Preferences.shared.selectedApp
         if selected == .auto {
-            autoController.resolve(permissionTimeout: 60) { AppStatus.shared.autoTarget = $0 }
+            autoController.resolve { AppStatus.shared.autoTarget = $0 }
         } else if let player = Players.scripted[selected] {
-            appleScriptQueue.async { _ = player.isPlaying(timeout: 60) }
+            appleScriptQueue.async { _ = player.isPlaying() }
         }
     }
 }

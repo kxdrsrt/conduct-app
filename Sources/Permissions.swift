@@ -19,23 +19,9 @@ enum Permissions {
 
     enum Automation { case allowed, denied, notAsked, appClosed }
 
-    /// Whether we may control an app. Never asks the user and never opens the app.
-    /// Can take a moment, so not on the main thread.
-    static func automation(for bundleID: String) -> Automation {
-        ask(bundleID, mayPrompt: false)
-    }
-
-    private static var asked: Set<String> = []
-
-    /// Has macOS ask the user, once per app and start of Conduct. Returns at once.
-    static func askForAutomation(_ bundleID: String) {
-        DispatchQueue.main.async {
-            guard asked.insert(bundleID).inserted else { return }
-            DispatchQueue.global(qos: .userInitiated).async { _ = ask(bundleID, mayPrompt: true) }
-        }
-    }
-
-    private static func ask(_ bundleID: String, mayPrompt: Bool) -> Automation {
+    /// Whether we may control an app. Never opens the app. Waits while macOS asks the user, whatever
+    /// it asks about, so go through `AutomationGate` where that matters.
+    static func automation(for bundleID: String, mayPrompt: Bool = false) -> Automation {
         let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
         guard let desc = target.aeDesc else { return .appClosed }
         switch AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, mayPrompt) {

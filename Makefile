@@ -15,7 +15,8 @@ SDK     = $(shell xcrun --sdk macosx --show-sdk-path)
 # Signing: see Scripts/sign.sh. For distribution:
 #   make build-universal CODESIGN_IDENTITY="Developer ID Application: Name (TEAMID)"
 CODESIGN_IDENTITY ?=
-export CODESIGN_IDENTITY
+REQUIRE_CERTIFICATE ?=
+export CODESIGN_IDENTITY REQUIRE_CERTIFICATE
 
 # Build the app using swiftc directly (no Xcode project needed)
 build: check-sparkle $(BUILD_DIR)/$(APP_NAME).app

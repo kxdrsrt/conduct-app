@@ -21,8 +21,24 @@ jobs:
           chmod +x Scripts/setup-sparkle.sh
           Scripts/setup-sparkle.sh
 
+      - name: Offline checks
+        run: make test
+
+      # The same certificate for every release, otherwise users lose the Accessibility permission
+      # with each update. How to create it: .github/copilot-instructions.md, Releasing
+      - name: Prepare Signing
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$CERTIFICATE" ] || { echo "::error::The secret SIGNING_CERTIFICATE_P12 is missing"; exit 1; }
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          CONDUCT_SIGNING_DIR="$RUNNER_TEMP/signing" Scripts/sign.sh --import "$RUNNER_TEMP/certificate.p12" "$CERTIFICATE_PASSWORD"
+          rm "$RUNNER_TEMP/certificate.p12"
+          echo "CONDUCT_SIGNING_DIR=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+
       - name: Build Universal Binary
-        run: make build-universal SWIFT_DEBUG_FLAGS=
+        run: make build-universal SWIFT_DEBUG_FLAGS= REQUIRE_CERTIFICATE=1
 
       - name: Create DMG
         run: |
