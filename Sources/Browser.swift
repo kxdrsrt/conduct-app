@@ -44,6 +44,8 @@ struct YouTubeTab: Equatable {
     let window: String, index: Int, isFront: Bool, address: String
     var state: State = .none
     var isMusic: Bool { address.contains("music.youtube.com") }
+    /// A video on its own. False if the address is unknown.
+    var isSingleVideo: Bool { address.contains("/watch?") && !address.contains("list=") }
 
     /// Reads the lines of `BrowserScripts.tabs`: window, tab, in front, address.
     static func parse(_ text: String) -> [YouTubeTab] {
@@ -254,14 +256,15 @@ enum BrowserScripts {
         """
     }
 
-    static func key(_ event: MediaKeyEvent, isMusic: Bool) -> String {
+    /// - restarts: the video is in no playlist. YouTube knows no previous one then, "0" starts it again
+    static func key(_ event: MediaKeyEvent, isMusic: Bool, restarts: Bool = false) -> String {
         switch event {
         case .playPause: return "keystroke \"\(isMusic ? ";" : "k")\"" // "k" is "previous" on YouTube Music
         case .next: return "keystroke \"N\""
-        case .previous: return "keystroke \"P\""
+        case .previous: return restarts && !isMusic ? "keystroke \"0\"" : "keystroke \"P\""
         case .mute: return "keystroke \"m\""
-        case .volumeUp: return isMusic ? "keystroke \"=\"" : "key code 126"
-        case .volumeDown: return isMusic ? "keystroke \"-\"" : "key code 125"
+        case .volumeUp: return "keystroke \"=\"" // only YouTube Music
+        case .volumeDown: return "keystroke \"-\""
         }
     }
 }

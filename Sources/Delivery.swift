@@ -40,7 +40,10 @@ enum SystemMediaKey {
         case .playPause: return 16
         case .next: return 17
         case .previous: return 18
-        case .volumeUp, .volumeDown, .mute: return nil // those would change the Mac's volume
+        // These change the Mac's volume, not the browser's
+        case .volumeUp: return 0
+        case .volumeDown: return 1
+        case .mute: return nil
         }
     }
 

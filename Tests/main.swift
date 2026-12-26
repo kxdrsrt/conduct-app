@@ -119,6 +119,11 @@ for s in PlayerScript.all {
 }
 check(BrowserScripts.press("", isMusic: false, pid: 1, in: chromeBrowser).contains("mayEscape to true"), "Escape leaves a text field in Chrome")
 check(BrowserScripts.press("", isMusic: false, pid: 1, in: searchBrowser).contains("mayEscape to false"), "Escape would close a small window of Search")
+func video(_ address: String) -> YouTubeTab { YouTubeTab(window: "1", index: 1, isFront: true, address: address) }
+check(video("https://www.youtube.com/watch?v=x").isSingleVideo && !video("https://www.youtube.com/watch?v=x&list=y").isSingleVideo
+    && !video("https://www.youtube.com/").isSingleVideo, "single video or playlist")
+check(BrowserScripts.key(.previous, isMusic: false, restarts: true).contains("\"0\""), "previous starts a single video again")
+check(BrowserScripts.key(.previous, isMusic: false).contains("\"P\"") && BrowserScripts.key(.previous, isMusic: true, restarts: true).contains("\"P\""), "else the one before")
 check(PlayerScript.quietVolume <= 20, "unmuting never jumps to a loud level")
 for b in Browser.all where b.isInstalled {
     if let source = BrowserScripts.tabs(b) { compiles(source, "\(b.name) tabs") }
@@ -241,7 +246,11 @@ do {
 
     f = Fake(); f.browsers = [safari]; f.tabs = ["Safari": behind]; f.javaScript = false; f.loud = [safari]
     check(f.go() == nil && f.log == ["macOS"], "Safari while heard: macOS takes the key")
-    check(f.go(.volumeUp) == nil && !f.log.contains("macOS"), "but never the volume")
+    check(f.go(.volumeUp) == nil && f.log == ["macOS"], "volume without JavaScript: the Mac's, the arrow keys would scroll")
+    check(f.go(.mute) == nil && f.log == ["show", "shortcut", "back"], "mute has a shortcut")
+    f.tabs = ["Safari": "1\t1\ttrue\thttps://music.youtube.com/watch\n"]
+    check(f.go(.volumeUp) == nil && f.log == ["shortcut"], "YouTube Music has one for the volume too")
+    f.tabs = ["Safari": behind]
     f.loud = []
     check(f.go() == nil && f.log == ["show", "shortcut", "back"], "Safari after a pause: not through macOS \(f.log)")
 
