@@ -1,14 +1,13 @@
 import AppKit
 
-// Ensure only one instance of Conduct runs at a time
-let bundleID = Bundle.main.bundleIdentifier ?? "com.conduct.app"
-let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-if runningApps.count > 1 {
-    // Another instance is already running - activate it and quit this one
-    if let existing = runningApps.first(where: { $0 != NSRunningApplication.current }) {
-        existing.activate(options: .activateIgnoringOtherApps)
-    }
-    // Ask the already-running instance to surface its splash window. Relaunching
+// Only one instance: two would both react to every key press. This process itself may or may not
+// be in the list yet, so look for others instead of counting.
+let bundleID = Bundle.main.bundleIdentifier ?? "com.conductapp.Conduct"
+let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+    .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
+if let existing = others.first {
+    existing.activate()
+    // Ask the already-running instance to show its window. Relaunching
     // an accessory (menu-bar-only) app via Spotlight does not reliably trigger
     // applicationShouldHandleReopen, so signal it explicitly across processes.
     DistributedNotificationCenter.default().postNotificationName(

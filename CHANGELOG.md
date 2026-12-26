@@ -2,6 +2,58 @@
 
 All notable changes to Conduct are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Automatic update checks start with the app, not with the first look at the About tab
+- Auto mode asks the players at every key press, instead of keeping the last target for five minutes
+- Auto mode no longer pauses or launches players when it has not looked for them yet
+- VOX is recognized as playing and can be paused
+- Volume keys keep working for the Mac when no player is open to take them, holding mute no longer reaches macOS
+- Unmuting returns to the volume from before, not to 50 %
+- Resume on wake plays only what played before sleep, and never launches or pauses a player
+- The media keys start to work whenever the Accessibility permission is granted, not only within five minutes
+- YouTube: finds the tab in any open browser and controls the one that plays, not the first one
+- YouTube: next and previous no longer need the browser in front when JavaScript is allowed
+- YouTube: works in the background without JavaScript, the tab and app from before come back
+- YouTube: never types into another page, right shortcuts for YouTube Music, stays in full screen
+- The hint "Conduct - Media Key Router" no longer gets stuck on the screen
+- A second instance always quits, two would both react to every key
+- A hung player, or an open question of macOS about permissions, no longer blocks the keys
+- Apple Music: play from stop works in every system language and leaves shuffle alone
+- Apple Music: starts to play after Conduct opened it, instead of staying paused
+- Apple Music: unmuting brings the volume back
+- YouTube: next and previous work in browsers with WebKit, which ignored them for a single video
+- The shortcut to switch apps skips apps that are not installed and returns to Auto
+- Notifications ask for their permission (now off by default, they never appeared before)
+- German, Spanish and Turkish texts with broken characters
+- Shortcut names follow the keyboard layout, leaving the page ends a recording
+- No window at login, closing the introduction no longer hides the settings
+- Reset leaves the update settings alone
+
+### Changed
+
+- Releases are signed with a fixed certificate, so updates keep the permissions from then on
+- Settings with a sidebar: General, Player, Keys, Access, About
+- One page of introduction instead of five, the permission is asked for with a click
+- The menu shows the current target and only installed players, and the icon is faint while access is missing
+- Opening Conduct shows the settings, the separate status window is gone
+- Settings are reset at once and can be undone
+- Requires macOS 14 or later
+
+### Removed
+
+- The double-tap setting: it never had an effect
+
+### Added
+
+- A command that does not arrive is shown: a warning sign in the menu bar and the reason in the menu
+- The Search browser
+- The Access page shows both permissions, for each player
+- Auto mode notices YouTube playing in a browser
+- `make test` (offline checks) and `make snapshots` (windows as pictures)
+
 ## [1.0.0] - 2026-06-22
 
 The first public release of Conduct - a lightweight menu bar conductor for your media keys.

@@ -59,6 +59,18 @@ enum MusicApp: String, CaseIterable {
         }
     }
 
+    /// Whether other apps may control it at all: it has to bring a scripting dictionary.
+    /// True for apps that are not installed, nobody knows yet.
+    var isScriptable: Bool {
+        guard !isBrowserBased, self != .auto,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue),
+              let info = Bundle(url: url)?.infoDictionary else { return true }
+        return info["OSAScriptingDefinition"] != nil || info["NSAppleScriptEnabled"] != nil
+    }
+
+    /// Players that can be offered for selection.
+    static var available: [MusicApp] { selectablePlayers.filter(\.isInstalled) }
+
     /// Icon filename in the app bundle Resources
     private var iconFileName: String {
         switch self {
@@ -87,6 +99,26 @@ enum MusicApp: String, CaseIterable {
         return NSImage(systemSymbolName: "music.note", accessibilityDescription: displayName)
     }
 
+    /// The user's order for Auto mode, completed with players it does not contain yet.
+    static var effectivePriority: [MusicApp] {
+        let saved = Preferences.shared.autoPriority.compactMap(MusicApp.init(rawValue:)).filter { $0 != .auto }
+        return saved + defaultPriority.filter { !saved.contains($0) }
+    }
+
+    /// Puts the reordered apps (the installed ones, which the settings show) back into the full
+    /// order, the others keep their places.
+    static func merge(_ shown: [MusicApp], into full: [MusicApp]) -> [MusicApp] {
+        var next = shown.makeIterator()
+        return full.map { shown.contains($0) ? next.next() ?? $0 : $0 }
+    }
+
+    /// The next target for the global shortcut: Auto and every installed player, in turn.
+    static func next(after current: MusicApp, installed: (MusicApp) -> Bool = { $0.isInstalled }) -> MusicApp {
+        let all = allCases
+        let start = all.firstIndex(of: current) ?? 0
+        return (1...all.count).map { all[(start + $0) % all.count] }.first(where: installed) ?? .auto
+    }
+
     /// All cases excluding .auto, used for auto-detection scanning
     static var selectablePlayers: [MusicApp] {
         allCases.filter { $0 != .auto }
@@ -109,10 +141,8 @@ class Preferences {
     private enum Keys {
         static let selectedApp = "selectedMusicApp"
         static let controlVolumeKeys = "controlVolumeKeys"
-        static let launchAtLogin = "launchAtLogin"
         static let pauseOthersOnPlay = "pauseOthersOnPlay"
         static let autoPriority = "autoPriority"
-        static let doubleTapAction = "doubleTapAction"
         static let globalHotkeyEnabled = "globalHotkeyEnabled"
         static let globalHotkeyKeyCode = "globalHotkeyKeyCode"
         static let globalHotkeyModifiers = "globalHotkeyModifiers"
@@ -122,20 +152,22 @@ class Preferences {
         static let volumeStep = "volumeStep"
         static let playOnWake = "playOnWake"
         static let showSplashOnLaunch = "showSplashOnLaunch"
+
+        static let all = [selectedApp, controlVolumeKeys, pauseOthersOnPlay, autoPriority,
+                          globalHotkeyEnabled, globalHotkeyKeyCode, globalHotkeyModifiers,
+                          notifyOnSwitch, hideMenuBarIcon, ignoredApps, volumeStep, playOnWake, showSplashOnLaunch]
     }
 
     func registerDefaults() {
         defaults.register(defaults: [
             Keys.selectedApp: MusicApp.auto.rawValue,
             Keys.controlVolumeKeys: false,
-            Keys.launchAtLogin: false,
             Keys.pauseOthersOnPlay: true,
             Keys.autoPriority: [String](),
-            Keys.doubleTapAction: "none",
             Keys.globalHotkeyEnabled: false,
             Keys.globalHotkeyKeyCode: 46, // M key (virtual key code)
             Keys.globalHotkeyModifiers: 6144, // controlKey (4096) | optionKey (2048) = ⌃⌥
-            Keys.notifyOnSwitch: true,
+            Keys.notifyOnSwitch: false, // needs a permission, asked for when it is switched on
             Keys.hideMenuBarIcon: false,
             Keys.ignoredApps: [String](),
             Keys.volumeStep: 5,
@@ -159,21 +191,6 @@ class Preferences {
         set { defaults.set(newValue, forKey: Keys.controlVolumeKeys) }
     }
 
-    var launchAtLogin: Bool {
-        get { defaults.bool(forKey: Keys.launchAtLogin) }
-        set {
-            defaults.set(newValue, forKey: Keys.launchAtLogin)
-            LaunchAtLoginManager.setEnabled(newValue)
-        }
-    }
-
-    /// Stores the launch-at-login preference *without* re-invoking the system
-    /// registration. Use this when the registration has already been performed
-    /// and you only need to persist the resulting actual state.
-    func setLaunchAtLoginRaw(_ value: Bool) {
-        defaults.set(value, forKey: Keys.launchAtLogin)
-    }
-
     var pauseOthersOnPlay: Bool {
         get { defaults.bool(forKey: Keys.pauseOthersOnPlay) }
         set { defaults.set(newValue, forKey: Keys.pauseOthersOnPlay) }
@@ -185,11 +202,6 @@ class Preferences {
         set { defaults.set(newValue, forKey: Keys.autoPriority) }
     }
 
-    /// "none", "skipTwo", "restartPlaylist"
-    var doubleTapAction: String {
-        get { defaults.string(forKey: Keys.doubleTapAction) ?? "none" }
-        set { defaults.set(newValue, forKey: Keys.doubleTapAction) }
-    }
 
     var globalHotkeyEnabled: Bool {
         get { defaults.bool(forKey: Keys.globalHotkeyEnabled) }
@@ -238,11 +250,17 @@ class Preferences {
         set { defaults.set(newValue, forKey: Keys.showSplashOnLaunch) }
     }
 
-    /// Reset all preferences to their default values
-    func resetToDefaults() {
-        let domain = Bundle.main.bundleIdentifier ?? "com.conduct.app"
-        defaults.removePersistentDomain(forName: domain)
-        defaults.synchronize()
-        registerDefaults()
+    /// Reset all preferences to their default values. Only our own: the same domain also holds
+    /// Sparkle's update settings and window positions.
+    /// - Returns: what the user had set, for `restore`
+    @discardableResult
+    func resetToDefaults() -> [String: Any] {
+        let own = Bundle.main.bundleIdentifier.flatMap(defaults.persistentDomain) ?? [:]
+        for key in Keys.all { defaults.removeObject(forKey: key) }
+        return own.filter { Keys.all.contains($0.key) }
+    }
+
+    func restore(_ values: [String: Any]) {
+        for (key, value) in values where Keys.all.contains(key) { defaults.set(value, forKey: key) }
     }
 }

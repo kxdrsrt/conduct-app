@@ -8,7 +8,7 @@
 
 A free, open-source macOS menu bar utility that takes full control of your media keys and directs them to the music app of your choice.
 
-**macOS 11.0+** · **Swift 5.9** · **MIT License**
+**macOS 14.0+** · **Swift 5.9** · **MIT License**
 
 <p align="center">
   <a href="https://github.com/sponsors/kxdrsrt"><img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ff69b4?style=flat-square&logo=github" alt="GitHub Sponsors"></a>
@@ -40,7 +40,7 @@ A free, open-source macOS menu bar utility that takes full control of your media
     <td valign="top" width="50%"><img src="Resources/icons/volume.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<strong>Volume Key Hijacking</strong><br>Optionally redirect hardware volume keys to control your music app's volume instead of system audio</td>
   </tr>
   <tr>
-    <td valign="top" width="50%"><img src="Resources/icons/players.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<strong>9 Supported Players</strong><br>From Apple Music and Spotify to niche players like Swinsian and DaftCloud</td>
+    <td valign="top" width="50%"><img src="Resources/icons/players.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<strong>8 Supported Players</strong><br>From Apple Music and Spotify to niche players like Swinsian and DaftCloud</td>
     <td valign="top" width="50%"><img src="Resources/icons/lightweight.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<strong>Invisible &amp; Lightweight</strong><br>Lives in your menu bar as a tiny baton icon (<picture><source media="(prefers-color-scheme: dark)" srcset="Resources/MenuBarIcon-light@2x.png"><img src="Resources/MenuBarIcon@2x.png" width="14" height="14" alt="baton icon"></picture>), uses near-zero resources</td>
   </tr>
   <tr>
@@ -98,11 +98,11 @@ macOS sends media key events to whatever app is "foremost" or was last active. T
   <img src="docs/screenshot.png" width="240" alt="Conduct menu bar popup">
 </p>
 
-| Option                  | Description                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| **Control**             | Choose which app receives media key events. **Auto** detects the active player automatically.     |
-| **Control Volume Keys** | When enabled, volume up/down/mute keys control the selected app's volume instead of system audio. |
-| **Launch at Login**     | Start **Conduct** automatically when you log in.                                                  |
+| Item                                | Description                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| **Auto** and your installed players | Choose who gets the media keys. The first line shows who that is right now.             |
+| **Volume Keys Control the Player**  | Volume up, down and mute change the player's volume instead of the Mac's.               |
+| **Settings…**                       | Everything else: order for Auto, shortcut, resume after sleep, permissions and updates. |
 
 ---
 
@@ -114,21 +114,21 @@ macOS sends media key events to whatever app is "foremost" or was last active. T
 
 When set to **Auto (Smart Detect)**, **Conduct** uses a priority-based algorithm:
 
-1. Checks which music apps are currently running
-2. Queries each app's player state to find which one is actively playing
-3. Falls back to the most recently launched music app
-4. Falls back to the first available running music app
+1. Asks every open music app whether it is playing, at each key press. YouTube counts when its browser can be heard
+2. If none plays, takes the app that got the last command, so play after pause resumes the same one
+3. Otherwise takes the first open app in your own priority order
 
 This means you can switch between Spotify and Apple Music naturally - **Conduct** will always route to whichever one is actually playing.
 
 ### YouTube Support
 
-YouTube control works by detecting YouTube tabs across all supported browsers and sending YouTube's native keyboard shortcuts (e.g. `K` for play/pause, `Shift+N` for next). **Conduct** briefly activates the browser window, sends the keystroke, and restores focus - all within ~200ms.
+**Conduct** looks for YouTube in every open browser and takes the first way that fits:
 
-> [!NOTE]
-> **All browsers** work out of the box - no extra configuration or JavaScript permissions needed.
->
-> **Firefox-based browsers** (Firefox, Zen, Waterfox) are detected via window title since they don't expose tab URLs to AppleScript.
+1. JavaScript in the tab that plays. Exact, also in the background, with volume. You allow it once in the browser: "Allow JavaScript from Apple Events" (**Settings > Access** says where)
+2. Safari, while it is what you hear: the key goes on to macOS, which gives it to Safari
+3. The site's own keyboard shortcut. If YouTube is behind another tab or app, it is shown for a moment, then the one from before comes back
+
+If none fits, the menu bar icon shows a warning sign for a moment and the menu says what helps. Which browsers are tested: [ROADMAP.md](ROADMAP.md).
 
 ---
 
@@ -152,6 +152,10 @@ make run
 
 # Install to /Applications
 make install
+
+# Offline checks, and pictures of all windows
+make test
+make snapshots
 ```
 
 ### Using Xcode
@@ -171,13 +175,13 @@ On first launch, **Conduct** will request:
 
 1. **Accessibility** - Required to intercept media key events at the system level. Go to System Settings > Privacy & Security > Accessibility and enable **Conduct**.
 
-2. **Automation** - Required to send play/pause/next/previous commands to your music app. You'll be prompted when the first command is sent.
+2. **Automation** - Required to send play/pause/next/previous commands to your music app. macOS asks once per app. **Settings > Access** shows the state of both.
 
 ---
 
 ## Requirements
 
-- macOS 11.0 (Big Sur) or later
+- macOS 14 (Sonoma) or later
 - Accessibility permission (to intercept key events)
 - Automation permission (to control music apps)
 

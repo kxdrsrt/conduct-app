@@ -18,7 +18,7 @@ Open an issue describing the use case. Keep in mind Conduct is a lightweight men
 
 1. Fork the repo and create a branch.
 2. Build with `make build` (requires Xcode command-line tools).
-3. Make your changes. Run the app with `make dev` to test locally.
+3. Make your changes. Run `make test`, and the app with `make dev` to test locally.
 4. Open a pull request with a clear description of what changed and why.
 
 There is no formal style guide, but match the conventions of the surrounding code. Keep pull requests focused - one logical change per PR.

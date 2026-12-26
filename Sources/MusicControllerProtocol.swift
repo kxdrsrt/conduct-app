@@ -1,47 +1,56 @@
+import Carbon
 import Foundation
 
-/// Serial queue for all AppleScript execution - NSAppleScript is not thread-safe
+/// Serial queue for all AppleScript execution. Scripts never run on the main thread,
+/// so a slow or hung player cannot freeze the menu or the media key tap.
 let appleScriptQueue = DispatchQueue(label: "com.conduct.applescript")
 
-/// Protocol that all music app controllers must implement
-protocol MusicControllerProtocol {
-    var appName: String { get }
-    var bundleIdentifier: String { get }
+/// What every player can do. Commands return at once and run on `appleScriptQueue`.
+protocol MusicControllerProtocol: AnyObject {
+    var app: MusicApp { get }
     var isRunning: Bool { get }
 
-    func playPause()
-    func nextTrack()
-    func previousTrack()
-    func volumeUp()
-    func volumeDown()
-    func mute()
+    /// Reports to `AppStatus` whether it arrived.
+    func perform(_ event: MediaKeyEvent)
 }
 
-/// Default volume step (reads from preferences)
-var kVolumeStep: Int { Preferences.shared.volumeStep }
+/// One long-lived controller per player, so it can remember things such as the volume before mute.
+enum Players {
+    static let scripted: [MusicApp: ScriptedPlayer] = Dictionary(
+        uniqueKeysWithValues: PlayerScript.all.map { ($0.app, ScriptedPlayer($0)) }
+    )
+    static let youTube = YouTubeController()
 
-/// Factory for creating the appropriate music controller
-class MusicControllerFactory {
-    static func controller(for app: MusicApp) -> any MusicControllerProtocol {
-        switch app {
-        case .auto:
-            return AutoController()
-        case .appleMusic:
-            return AppleMusicController()
-        case .spotify:
-            return SpotifyController()
-        case .doppler:
-            return DopplerController()
-        case .vox:
-            return VoxController()
-        case .swinsian:
-            return SwinsianController()
-        case .cider:
-            return CiderController()
-        case .daftCloud:
-            return DaftCloudController()
-        case .youtube:
-            return YouTubeController()
+    /// The controller for a player, nil for `.auto` (see `AutoController`).
+    static func controller(for app: MusicApp) -> MusicControllerProtocol? {
+        app == .youtube ? youTube : scripted[app]
+    }
+}
+
+struct ScriptError: Error, Equatable {
+    let code: Int, message: String
+
+    func problem(_ app: String) -> DeliveryProblem {
+        switch code {
+        case Int(errAEEventNotPermitted): return .notAllowed(app)
+        case Int(errAETimeout): return .notAnswering(app)
+        default: return .failed(app)
         }
+    }
+}
+
+/// Runs AppleScript. Call it on `appleScriptQueue`.
+enum ScriptRunner {
+    static func execute(_ source: String, label: String) -> Result<NSAppleEventDescriptor, ScriptError> {
+        dispatchPrecondition(condition: .onQueue(appleScriptQueue))
+        var info: NSDictionary?
+        let result = NSAppleScript(source: source)?.executeAndReturnError(&info)
+        if let info = info {
+            let error = ScriptError(code: info[NSAppleScript.errorNumber] as? Int ?? 0,
+                                    message: info[NSAppleScript.errorMessage] as? String ?? "")
+            NSLog("Conduct: %@ failed (%d): %@", label, error.code, error.message)
+            return .failure(error)
+        }
+        return .success(result ?? NSAppleEventDescriptor.null())
     }
 }

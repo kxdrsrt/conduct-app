@@ -9,33 +9,80 @@ enum MediaKeyEvent {
     case volumeUp
     case volumeDown
     case mute
+
+    var isVolume: Bool {
+        switch self {
+        case .volumeUp, .volumeDown, .mute: return true
+        case .playPause, .next, .previous: return false
+        }
+    }
 }
 
-/// Delegate protocol for media key events
+/// A press or release of a media key, read from the `data1` of a system-defined event.
+struct MediaKeyPress {
+    let keyCode: Int
+    let isDown: Bool
+    let isRepeat: Bool
+
+    init(data1: Int) {
+        keyCode = (data1 >> 16) & 0xFFFF
+        isDown = (data1 >> 8) & 0xFF == 0x0A // 0x0B = key up
+        isRepeat = data1 & 1 == 1
+    }
+
+    /// Key codes from IOKit/hidsystem/ev_keymap.h, nil for keys that are none of our business.
+    var event: MediaKeyEvent? {
+        switch keyCode {
+        case 16: return .playPause
+        case 17, 19: return .next        // NEXT, FAST
+        case 18, 20: return .previous    // PREVIOUS, REWIND
+        case 0: return .volumeUp
+        case 1: return .volumeDown
+        case 7: return .mute
+        default: return nil
+        }
+    }
+}
+
+/// Decides per key press what Conduct takes and what goes on to macOS.
+struct MediaKeyFilter {
+    var redirectsVolume = false
+    /// Keys whose press we took. Their repeats and release belong to us too.
+    private var held: Set<Int> = []
+
+    /// - volumeHasTarget: whether a volume key can reach a player right now
+    /// - Returns: whether to take the event away from macOS, and the command to run, if any
+    mutating func handle(_ press: MediaKeyPress, volumeHasTarget: () -> Bool) -> (take: Bool, command: MediaKeyEvent?) {
+        guard let event = press.event else { return (false, nil) }
+        if !press.isDown {
+            return (held.remove(press.keyCode) != nil || !event.isVolume, nil)
+        }
+        if press.isRepeat && held.contains(press.keyCode) {
+            // Holding a key repeats only the volume steps
+            return (true, event == .volumeUp || event == .volumeDown ? event : nil)
+        }
+        // Without a player to control, the volume keys keep working for the Mac
+        if event.isVolume && !(redirectsVolume && volumeHasTarget()) { return (false, nil) }
+        held.insert(press.keyCode)
+        return (true, press.isRepeat && !event.isVolume ? nil : event)
+    }
+}
+
+/// Delegate protocol for media key events, called on the main thread
 protocol MediaKeyTapDelegate: AnyObject {
     func mediaKeyTap(_ tap: MediaKeyTap, receivedEvent event: MediaKeyEvent)
+    /// Quick answer needed, macOS waits for it.
+    func mediaKeyTapCanControlVolume(_ tap: MediaKeyTap) -> Bool
 }
 
-/// Intercepts system media key events using a CGEvent tap
-class MediaKeyTap {
+/// Intercepts system media key events using a CGEvent tap. Main thread only.
+final class MediaKeyTap {
 
     weak var delegate: MediaKeyTapDelegate?
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var interceptVolumeKeys = false
-    private var isRunning = false
-    private let lock = NSLock()
-
-    // Media key codes (from IOKit/hidsystem)
-    private static let NX_KEYTYPE_PLAY: UInt32 = 16
-    private static let NX_KEYTYPE_NEXT: UInt32 = 17
-    private static let NX_KEYTYPE_PREVIOUS: UInt32 = 18
-    private static let NX_KEYTYPE_FAST: UInt32 = 19
-    private static let NX_KEYTYPE_REWIND: UInt32 = 20
-    private static let NX_KEYTYPE_SOUND_UP: UInt32 = 0
-    private static let NX_KEYTYPE_SOUND_DOWN: UInt32 = 1
-    private static let NX_KEYTYPE_MUTE: UInt32 = 7
+    private var filter = MediaKeyFilter()
 
     init(delegate: MediaKeyTapDelegate) {
         self.delegate = delegate
@@ -46,182 +93,75 @@ class MediaKeyTap {
     }
 
     func setInterceptVolumeKeys(_ intercept: Bool) {
-        lock.lock()
-        interceptVolumeKeys = intercept
-        lock.unlock()
+        filter.redirectsVolume = intercept
     }
 
-    func start() {
-        lock.lock()
-        guard !isRunning else {
-            lock.unlock()
-            return
-        }
-        lock.unlock()
+    /// Whether macOS really delivers events to us.
+    var isActive: Bool {
+        guard let tap = eventTap else { return false }
+        return CGEvent.tapIsEnabled(tap: tap)
+    }
 
-        // Create event tap for system-defined events (media keys are NX_SYSDEFINED = 14)
-        let nsSystemDefined: CGEventMask = (1 << 14)
+    @discardableResult
+    func start() -> Bool {
+        if isActive { return true }
+        stop()
 
-        // Retain self for the C callback to prevent dangling pointer
-        let userInfo = Unmanaged.passRetained(self).toOpaque()
-
+        // System-defined events (media keys are NX_SYSDEFINED = 14)
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
-            eventsOfInterest: nsSystemDefined,
+            eventsOfInterest: 1 << 14,
             callback: MediaKeyTap.eventTapCallback,
-            userInfo: userInfo
+            userInfo: Unmanaged.passUnretained(self).toOpaque() // stop() in deinit ends the callbacks
         ) else {
-            // Balance the retain since we won't use the reference
-            Unmanaged<MediaKeyTap>.fromOpaque(userInfo).release()
-            print("Conduct: Failed to create event tap. Is Accessibility permission granted?")
-            return
+            NSLog("Conduct: no event tap, is the Accessibility permission granted?")
+            return false
         }
-
-        eventTap = tap
-        runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-
-        guard let source = runLoopSource else {
-            Unmanaged<MediaKeyTap>.fromOpaque(userInfo).release()
-            print("Conduct: Failed to create run loop source")
-            eventTap = nil
-            return
-        }
-
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
-
-        lock.lock()
-        isRunning = true
-        lock.unlock()
+        eventTap = tap
+        runLoopSource = source
+        return true
     }
 
     func stop() {
-        lock.lock()
-        guard isRunning else {
-            lock.unlock()
-            return
-        }
-        isRunning = false
-        lock.unlock()
-
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
-            if let source = runLoopSource {
-                CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
-            }
-            // Balance the passRetained from start()
-            var context = CFMachPortContext()
-            CFMachPortGetContext(tap, &context)
-            if let ptr = context.info {
-                Unmanaged<MediaKeyTap>.fromOpaque(ptr).release()
-            }
-        }
-
+        guard let tap = eventTap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        if let source = runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        CFMachPortInvalidate(tap)
         eventTap = nil
         runLoopSource = nil
     }
 
     // MARK: - Event Tap Callback
 
-    private static let eventTapCallback: CGEventTapCallBack = { proxy, type, event, userInfo in
-        guard let userInfo = userInfo else { return Unmanaged.passUnretained(event) }
+    private static let eventTapCallback: CGEventTapCallBack = { _, type, event, userInfo in
+        let pass = Unmanaged.passUnretained(event)
+        guard let userInfo = userInfo else { return pass }
         let tap = Unmanaged<MediaKeyTap>.fromOpaque(userInfo).takeUnretainedValue()
 
-        // Handle tap disabled (system can disable it if it takes too long)
+        // macOS switches a tap off when it was too slow or lost its permission.
+        // Without the permission, insisting on it could block the keyboard.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let eventTap = tap.eventTap {
-                CGEvent.tapEnable(tap: eventTap, enable: true)
+            if AXIsProcessTrusted(), let port = tap.eventTap {
+                CGEvent.tapEnable(tap: port, enable: true)
             }
-            return Unmanaged.passUnretained(event)
+            return pass
         }
 
-        // Only handle system-defined events (type 14 = NX_SYSDEFINED)
-        guard type.rawValue == 14 else {
-            return Unmanaged.passUnretained(event)
+        // subtype 8 = media keys
+        guard type.rawValue == 14, !SystemMediaKey.isOurs(event), let nsEvent = NSEvent(cgEvent: event), nsEvent.subtype.rawValue == 8 else {
+            return pass
         }
-
-        // Parse the NSEvent from CGEvent
-        let nsEvent = NSEvent(cgEvent: event)
-        guard let nsEvent = nsEvent, nsEvent.subtype.rawValue == 8 else {
-            // subtype 8 = media key events
-            return Unmanaged.passUnretained(event)
+        let (take, command) = tap.filter.handle(MediaKeyPress(data1: nsEvent.data1)) {
+            tap.delegate?.mediaKeyTapCanControlVolume(tap) ?? false
         }
-
-        // Extract key data from event
-        let data1 = nsEvent.data1
-        let keyCode = UInt32((data1 & 0xFFFF0000) >> 16)
-        let keyFlags = UInt32(data1 & 0x0000FFFF)
-        let keyState = (keyFlags & 0xFF00) >> 8 // 0x0A = key down, 0x0B = key up
-        let keyRepeat = (keyFlags & 0x1) // 1 = repeat
-
-        // Only handle key down events (not repeats for play/pause/next/prev)
-        let isKeyDown = keyState == 0x0A
-        let isKeyUp = keyState == 0x0B
-
-        // Determine the media key event
-        var mediaEvent: MediaKeyEvent?
-        var isVolumeKey = false
-        var isMediaKey = false
-
-        switch keyCode {
-        case NX_KEYTYPE_PLAY:
-            isMediaKey = true
-            if isKeyDown && keyRepeat == 0 {
-                mediaEvent = .playPause
-            }
-        case NX_KEYTYPE_NEXT, NX_KEYTYPE_FAST:
-            isMediaKey = true
-            if isKeyDown && keyRepeat == 0 {
-                mediaEvent = .next
-            }
-        case NX_KEYTYPE_PREVIOUS, NX_KEYTYPE_REWIND:
-            isMediaKey = true
-            if isKeyDown && keyRepeat == 0 {
-                mediaEvent = .previous
-            }
-        case NX_KEYTYPE_SOUND_UP:
-            if isKeyDown {
-                mediaEvent = .volumeUp
-                isVolumeKey = true
-            }
-        case NX_KEYTYPE_SOUND_DOWN:
-            if isKeyDown {
-                mediaEvent = .volumeDown
-                isVolumeKey = true
-            }
-        case NX_KEYTYPE_MUTE:
-            if isKeyDown && keyRepeat == 0 {
-                mediaEvent = .mute
-                isVolumeKey = true
-            }
-        default:
-            break
+        if let command = command {
+            DispatchQueue.main.async { tap.delegate?.mediaKeyTap(tap, receivedEvent: command) }
         }
-
-        // If it's a volume key and we're not intercepting those, pass through
-        tap.lock.lock()
-        let shouldInterceptVolume = tap.interceptVolumeKeys
-        tap.lock.unlock()
-        if isVolumeKey && !shouldInterceptVolume {
-            return Unmanaged.passUnretained(event)
-        }
-
-        // If we have a media event, handle it and consume the event
-        if let mediaEvent = mediaEvent {
-            DispatchQueue.main.async {
-                tap.delegate?.mediaKeyTap(tap, receivedEvent: mediaEvent)
-            }
-            return nil
-        }
-
-        // Consume ALL key-down and key-up events for media keys
-        // (including repeats) to prevent other apps from seeing them
-        if isMediaKey {
-            return nil
-        }
-
-        return Unmanaged.passUnretained(event)
+        return take ? nil : pass
     }
 }

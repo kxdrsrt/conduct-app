@@ -1,37 +1,23 @@
-import Cocoa
 import Sparkle
 
-/// Manages Sparkle auto-update functionality
-class UpdateController: NSObject {
-
+/// Automatic updates with Sparkle.
+final class UpdateController {
     static let shared = UpdateController()
 
-    private let updaterController: SPUStandardUpdaterController
+    // Not started here: the tests draw the About page and must not look for updates
+    private let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+    private var updater: SPUUpdater { controller.updater }
 
-    private override init() {
-        // startingUpdater: true means it will automatically check on schedule
-        updaterController = SPUStandardUpdaterController(
-            startingUpdater: true,
-            updaterDelegate: nil,
-            userDriverDelegate: nil
-        )
-        super.init()
-    }
+    /// Starts the scheduled checks. Call it once at launch.
+    func start() { controller.startUpdater() }
 
-    @objc func checkForUpdates(_ sender: Any?) {
-        updaterController.checkForUpdates(sender)
-    }
+    func checkForUpdates() { controller.checkForUpdates(nil) }
 
-    /// Whether the updater can check for updates right now
-    var canCheckForUpdates: Bool {
-        updaterController.updater.canCheckForUpdates
-    }
+    var lastCheck: Date? { updater.lastUpdateCheckDate }
 
-    /// Whether Sparkle checks for updates automatically on its schedule.
-    /// Backed by Sparkle's own persisted setting (defaults to the value of
-    /// `SUEnableAutomaticChecks` in Info.plist - currently on).
+    /// Stored by Sparkle, on by default (`SUEnableAutomaticChecks` in Info.plist).
     var automaticallyChecksForUpdates: Bool {
-        get { updaterController.updater.automaticallyChecksForUpdates }
-        set { updaterController.updater.automaticallyChecksForUpdates = newValue }
+        get { updater.automaticallyChecksForUpdates }
+        set { updater.automaticallyChecksForUpdates = newValue }
     }
 }
