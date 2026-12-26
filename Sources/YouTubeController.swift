@@ -8,6 +8,7 @@ import Carbon
 ///    it to them. Not Chrome, there an open Spotify gets it. Not after a pause, that wears off.
 ///    Next and previous only for YouTube Music.
 /// 3. The site's own shortcut. If YouTube is not the tab in front, it is brought there for a moment.
+/// Volume without JavaScript changes the Mac's volume, only YouTube Music has a shortcut for its own.
 /// If nothing fits, the user is told.
 final class YouTubeController: MusicControllerProtocol {
     let app = MusicApp.youtube
@@ -82,7 +83,7 @@ final class YouTubeController: MusicControllerProtocol {
         // The browser that can be heard first
         for browser in loud + running.filter({ !loud.contains($0) }) {
             guard let pid = world.pid(browser) else { continue }
-            let mayPost = browser.usesWebKit && loud.contains(browser)
+            let mayPost = browser.usesWebKit && loud.contains(browser) && !event.isVolume
             let tabs: [YouTubeTab]
             switch self.tabs(in: browser) {
             case .success(let found): tabs = found
@@ -98,17 +99,24 @@ final class YouTubeController: MusicControllerProtocol {
             // YouTube itself ignores next and previous from macOS for a single video, its shortcut does not
             let ignored = [.next, .previous].contains(event) && !tabs.contains(where: \.isMusic)
             if mayPost, !ignored, world.postKey(event) { return nil }
-            if let failed = pressShortcut(event, tabs, browser, pid) { problem = failed } else { return nil }
+            let tab = shortcutTab(tabs, browser)
+            // YouTube takes the arrow keys only while its player has the focus and scrolls the page otherwise
+            if [.volumeUp, .volumeDown].contains(event), !tab.isMusic, world.postKey(event) { return nil }
+            if let failed = pressShortcut(event, tab, browser, pid) { problem = failed } else { return nil }
         }
         return problem
     }
 
+    /// The tab in front, else the one we controlled last, else any. There is at least one.
+    private func shortcutTab(_ tabs: [YouTubeTab], _ browser: Browser) -> YouTubeTab {
+        let last = lastTab[browser.id]
+        return tabs.first(where: \.isFront) ?? tabs.first { $0.index == last?.index && $0.window == last?.window } ?? tabs[0]
+    }
+
     /// - Returns: nil if it worked
-    private func pressShortcut(_ event: MediaKeyEvent, _ tabs: [YouTubeTab], _ browser: Browser, _ pid: pid_t) -> DeliveryProblem? {
+    private func pressShortcut(_ event: MediaKeyEvent, _ tab: YouTubeTab, _ browser: Browser, _ pid: pid_t) -> DeliveryProblem? {
         // System Events starts by itself when it is needed, so "closed" is fine
         guard [.allowed, .appClosed].contains(world.permission("com.apple.systemevents")) else { return .notAllowed("System Events") }
-        guard let tab = tabs.first(where: \.isFront) ?? tabs.first(where: { $0.index == lastTab[browser.id]?.index && $0.window == lastTab[browser.id]?.window })
-                ?? tabs.first else { return .noYouTube }
         var oldTab: String?
         if !tab.isFront {
             guard let reveal = BrowserScripts.reveal(tab, of: browser) else { return .bringToFront(browser.name) }
@@ -120,7 +128,7 @@ final class YouTubeController: MusicControllerProtocol {
         defer {
             if let oldTab = oldTab, let script = BrowserScripts.restore(oldTab, window: tab.window, of: browser) { _ = world.run(script, browser.name) }
         }
-        let key = BrowserScripts.key(event, isMusic: tab.isMusic)
+        let key = BrowserScripts.key(event, isMusic: tab.isMusic, restarts: tab.isSingleVideo)
         switch world.run(BrowserScripts.press(key, isMusic: tab.isMusic, pid: pid, in: browser), "System Events") {
         case .success(let result) where result.booleanValue:
             lastTab[browser.id] = tab

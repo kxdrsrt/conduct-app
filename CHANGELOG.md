@@ -25,6 +25,8 @@ All notable changes to Conduct are documented here.
 - Apple Music: starts to play after Conduct opened it, instead of staying paused
 - Apple Music: unmuting brings the volume back
 - YouTube: next and previous work in browsers with WebKit, which ignored them for a single video
+- YouTube: previous starts a single video again, also without JavaScript
+- YouTube: without JavaScript the volume keys change the Mac's volume instead of scrolling the page
 - The shortcut to switch apps skips apps that are not installed and returns to Auto
 - Notifications ask for their permission (now off by default, they never appeared before)
 - German, Spanish and Turkish texts with broken characters

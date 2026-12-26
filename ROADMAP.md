@@ -22,13 +22,14 @@
 | Browser | With JavaScript allowed | Without | State |
 | --- | --- | --- | --- |
 | Chrome | the tab that plays, nothing moves | YouTube is shown for a moment, the tab and app from before come back | Tested 2026-12-26: play, pause, next, two tabs, behind another tab, with Spotify open |
-| Safari | the same | through macOS while it is heard, else shown for a moment | Tested 2026-12-26 without JavaScript: play, pause, also after a longer pause, with Spotify open |
+| Safari | the same | play and pause through macOS while it is heard, the rest and after a pause shown for a moment | Tested 2026-12-27 without JavaScript: play, pause, next, previous, mute, with Spotify open. YouTube Music: the same, and its volume |
 | Edge | as Chrome | as Chrome | Expected, its scripts compile, no key tried yet |
-| Search | not possible | pause through macOS while it plays, the rest only if YouTube is in front | Tested 2026-12-26: pause (also hidden), play again, with Spotify open. Next is corrected since, not tried again |
+| Search | not possible | pause through macOS while it plays, the rest only if YouTube is in front | Tested 2026-12-27: pause (also hidden), play, next, previous, with Spotify open |
 | Arc, Dia, Brave, Vivaldi, Opera, Chromium, Orion | as Chrome or Safari, if they use the same words | | Unknown |
 | Firefox, Zen, Waterfox | not possible | only if YouTube is in front | Unknown |
 
-YouTube Music, volume and mute in the browser are built and expected to work, not yet tried by hand.
+Without JavaScript the volume keys change the Mac's volume for YouTube, and YouTube Music's own volume there. YouTube Music in Chrome and
+the volume with JavaScript are expected to work, not yet tried by hand.
 
 ### What the tests showed
 
@@ -39,6 +40,9 @@ YouTube Music, volume and mute in the browser are built and expected to work, no
 - An open sound output does not mean sound: WebKit keeps it open long after. The reasons apps give macOS to stay awake are reliable.
 - Search never gets the reason that macOS holds for Safari. It says itself that a media element plays, at once and also while hidden.
 - YouTube ignores "next" from macOS for a single video, so next and previous use its own shortcut.
+- YouTube takes the arrow keys for the volume only while its player has the focus, otherwise the page scrolls. So they are not used.
+- Its shortcut for "previous" works only in playlists. A single video starts again instead.
+- While YouTube is shown for a moment, a key typed just then can land there. Allowing JavaScript avoids that.
 - Escape closes a small window of Search together with the video. It is no longer sent there.
 - Apple Music says it is ready, but a play in the first half second only loads the track. Conduct now looks and tries again (3 of 3).
 - The `mute` of Apple Music sets the volume to 0 and never brings it back. Conduct remembers the volume itself, as for the others.
@@ -46,7 +50,7 @@ YouTube Music, volume and mute in the browser are built and expected to work, no
 
 ## Next
 
-1. **Try the rest.** Edge, next in Search, Safari with next, YouTube Music, volume in the browser, sleep and wake. Spotify playing on another
+1. **Try the rest.** Edge, YouTube Music in Chrome, volume in the browser with JavaScript, sleep and wake. Spotify playing on another
    device (Connect) keeps its volume at 100 there and did not take the volume keys: find out whether Conduct can tell, and say so.
 2. **A fixed signature for releases.** The workflow is ready and stops without a certificate. Missing: the certificate itself as a
    repository secret (self-signed keeps the permissions, a Developer ID also removes the warning at the first start).
