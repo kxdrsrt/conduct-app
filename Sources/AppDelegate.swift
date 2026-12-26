@@ -297,9 +297,9 @@ extension AppDelegate: MediaKeyTapDelegate {
             attempts += 1
             guard player.isReady || attempts >= 30 else { return }
             timer.invalidate()
-            self?.launching = nil
+            guard player.isReady else { self?.launching = nil; return }
             // Not play/pause: a player that starts to play by itself must not be stopped again
-            if player.isReady { player.play() }
+            player.playAfterLaunch { self?.launching = nil }
         }
     }
 }

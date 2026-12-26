@@ -80,6 +80,9 @@ check(!AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(7, "Video Wake
 check(!AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(8, "Playing audio")), "another app with sound")
 check(AudioActivity.isPlaying(safariBrowser, pid: 7, in: asserts(180, safariPlays)), "Safari with sound")
 check(!AudioActivity.isPlaying(searchBrowser, pid: 7, in: asserts(180, safariPlays)), "Safari is not Search, though both use WebKit")
+let elementPlays = "com.apple.WebCore: HTMLMediaElement playback"
+check(AudioActivity.isPlaying(searchBrowser, pid: 7, in: asserts(7, elementPlays)), "Search with a playing video")
+check(!AudioActivity.isPlaying(searchBrowser, pid: 7, in: asserts(8, elementPlays)), "a video in another app is not Search")
 check(!AudioActivity.isPlaying(chromeBrowser, pid: 7, in: asserts(180, safariPlays)), "nor Chrome")
 
 // MARK: Shortcut
@@ -110,10 +113,12 @@ func compiles(_ source: String, _ what: String) {
 }
 for s in PlayerScript.all {
     let all = [s.toggle, s.play, s.next, s.previous, s.changeVolume(by: 5), s.changeVolume(by: -5), s.toggleMute(restoring: 20),
-               "return (\(s.playing))", "if \(s.playing) then pause", "if not (\(s.playing)) then\n\(s.play)\nend if"] + [s.muteToggle].compactMap { $0 }
+               "return (\(s.playing))", "if \(s.playing) then pause", "if not (\(s.playing)) then\n\(s.play)\nend if"]
     guard s.app.isInstalled else { print("not installed, scripts not checked: \(s.app.rawValue)"); continue }
     for body in all { compiles(s.source(body), s.app.rawValue) }
 }
+check(BrowserScripts.press("", isMusic: false, pid: 1, in: chromeBrowser).contains("mayEscape to true"), "Escape leaves a text field in Chrome")
+check(BrowserScripts.press("", isMusic: false, pid: 1, in: searchBrowser).contains("mayEscape to false"), "Escape would close a small window of Search")
 check(PlayerScript.quietVolume <= 20, "unmuting never jumps to a loud level")
 for b in Browser.all where b.isInstalled {
     if let source = BrowserScripts.tabs(b) { compiles(source, "\(b.name) tabs") }
@@ -126,7 +131,9 @@ for b in Browser.all where b.isInstalled {
     print("scripts checked: \(b.name)")
 }
 for event in [MediaKeyEvent.playPause, .next, .previous, .volumeUp, .volumeDown, .mute] {
-    for music in [true, false] { compiles(BrowserScripts.press(BrowserScripts.key(event, isMusic: music), isMusic: music, pid: 1), "shortcut") }
+    for music in [true, false] { for b in [chromeBrowser, searchBrowser] {
+        compiles(BrowserScripts.press(BrowserScripts.key(event, isMusic: music), isMusic: music, pid: 1, in: b), "shortcut")
+    } }
 }
 compiles(BrowserScripts.frontTitle(pid: 1), "window title")
 
@@ -242,6 +249,11 @@ do {
     check(f.go() == .bringToFront("Search") && f.log.isEmpty, "silent, behind, only readable: says what helps")
     f.loud = [search]
     check(f.go() == nil && f.log == ["macOS"], "heard: through macOS")
+    check(f.go(.next) == .bringToFront("Search") && f.log.isEmpty, "next: YouTube ignores it from macOS, so says what helps")
+    f.tabs = ["Search": two]
+    check(f.go(.next) == nil && f.log == ["shortcut"], "next with YouTube in front: its shortcut")
+    f.tabs = ["Search": "1\t2\tfalse\thttps://music.youtube.com/watch\n"]
+    check(f.go(.next) == nil && f.log == ["macOS"], "YouTube Music takes next from macOS")
 
     f = Fake(); f.browsers = [firefox]; f.title = "Some mail"
     check(f.go() == .noYouTube && f.log.isEmpty, "Firefox with another page in front: types nothing")

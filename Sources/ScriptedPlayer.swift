@@ -11,8 +11,6 @@ struct PlayerScript {
     /// An expression that is true while the player plays.
     var playing = "player state is playing"
     var volume = "sound volume"
-    /// Only for players with a real mute switch.
-    var muteToggle: String?
 
     static let all: [PlayerScript] = [
         PlayerScript(app: .appleMusic, toggle: """
@@ -29,7 +27,7 @@ struct PlayerScript {
             else
                 play
             end if
-            """, muteToggle: "set mute to (not mute)"),
+            """),
         PlayerScript(app: .spotify),
         PlayerScript(app: .doppler, toggle: """
             if player state is playing then
@@ -73,7 +71,8 @@ struct PlayerScript {
         """
     }
 
-    /// Returns the level before muting, or 0 after unmuting.
+    /// Returns the level before muting, or 0 after unmuting. The `mute` of Apple Music is no help:
+    /// it sets the volume to 0, always reads false and does not bring the volume back.
     func toggleMute(restoring level: Int) -> String {
         """
         set oldLevel to (\(volume)) as integer
@@ -117,16 +116,33 @@ final class ScriptedPlayer: MusicControllerProtocol {
     }
 
     /// Starts playback, does nothing if the player already plays (unlike `playPause`).
-    /// A player that was just launched may need a while to answer.
-    func play(timeout: Int = 15) {
-        send("if not (\(script.playing)) then\n\(script.play)\nend if", timeout: timeout)
+    func play() { send(startSource, timeout: 15) }
+
+    private var startSource: String { "if not (\(script.playing)) then\n\(script.play)\nend if" }
+
+    /// Starts playback in a player that was just launched. Apple Music says it is ready, but only loads the
+    /// track and stays paused if play comes too early. So look a moment later and try again.
+    func playAfterLaunch(tries: Int = 6, done: @escaping () -> Void) {
+        appleScriptQueue.async { [self] in
+            let finish = { (result: Result<NSAppleEventDescriptor, ScriptError>?) in
+                if let result = result { self.report(result) }
+                DispatchQueue.main.async(execute: done)
+            }
+            guard isRunning, mayControl(reports: true) else { return finish(nil) }
+            let result = ScriptRunner.execute(script.source(startSource, timeout: 15), label: app.rawValue)
+            appleScriptQueue.asyncAfter(deadline: .now() + 1) { [self] in
+                if isPlaying() { return finish(.success(.null())) }
+                if tries > 1 && isRunning { return playAfterLaunch(tries: tries - 1, done: done) }
+                if case .success = result { return finish(.failure(ScriptError(code: 0, message: "does not play"))) }
+                finish(result)
+            }
+        }
     }
 
     /// Side effect of a command to another player, so a failure is not reported.
     func pause() { send("if \(script.playing) then pause", reports: false) }
 
     private func mute() {
-        if let toggle = script.muteToggle { return send(toggle) }
         appleScriptQueue.async { [self] in
             guard mayControl(reports: true) else { return }
             let source = script.source(script.toggleMute(restoring: volumeBeforeMute ?? PlayerScript.quietVolume))

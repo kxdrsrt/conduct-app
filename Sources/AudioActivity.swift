@@ -19,10 +19,14 @@ enum AudioActivity {
     }
 
     /// Chrome and its relatives say "Playing audio", Firefox "audio-playing". For apps with WebKit,
-    /// macOS itself holds "app<application.com.apple.Safari...>...:WebKit Media Playback".
+    /// macOS itself holds "app<application.com.apple.Safari...>...:WebKit Media Playback". Search never
+    /// gets that one, there only the browser itself says that a media element plays, also while hidden.
     static func isPlaying(_ browser: Browser, pid: pid_t, in assertions: [Assertion]) -> Bool {
         assertions.contains { a in
-            if browser.usesWebKit { return a.name.contains("application.\(browser.id).") && a.name.contains(":WebKit Media Pla") }
+            if browser.usesWebKit {
+                return a.name.contains("application.\(browser.id).") && a.name.contains(":WebKit Media Pla")
+                    || a.pid == pid && a.name == "com.apple.WebCore: HTMLMediaElement playback"
+            }
             return a.pid == pid && (a.name == "Playing audio" || a.name == "audio-playing")
         }
     }

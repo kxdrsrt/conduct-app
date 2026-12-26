@@ -6,6 +6,7 @@ import Carbon
 /// 1. JavaScript in the tab that plays. Exact, works in the background, the user has to allow it.
 /// 2. Safari and others with WebKit, while they are heard: the media key goes on to macOS, which gives
 ///    it to them. Not Chrome, there an open Spotify gets it. Not after a pause, that wears off.
+///    Next and previous only for YouTube Music.
 /// 3. The site's own shortcut. If YouTube is not the tab in front, it is brought there for a moment.
 /// If nothing fits, the user is told.
 final class YouTubeController: MusicControllerProtocol {
@@ -94,7 +95,9 @@ final class YouTubeController: MusicControllerProtocol {
             guard !tabs.isEmpty else { continue }
 
             if browser.allowsJavaScript, runJavaScript(event, tabs, browser) { return nil }
-            if mayPost, world.postKey(event) { return nil }
+            // YouTube itself ignores next and previous from macOS for a single video, its shortcut does not
+            let ignored = [.next, .previous].contains(event) && !tabs.contains(where: \.isMusic)
+            if mayPost, !ignored, world.postKey(event) { return nil }
             if let failed = pressShortcut(event, tabs, browser, pid) { problem = failed } else { return nil }
         }
         return problem
@@ -118,7 +121,7 @@ final class YouTubeController: MusicControllerProtocol {
             if let oldTab = oldTab, let script = BrowserScripts.restore(oldTab, window: tab.window, of: browser) { _ = world.run(script, browser.name) }
         }
         let key = BrowserScripts.key(event, isMusic: tab.isMusic)
-        switch world.run(BrowserScripts.press(key, isMusic: tab.isMusic, pid: pid), "System Events") {
+        switch world.run(BrowserScripts.press(key, isMusic: tab.isMusic, pid: pid, in: browser), "System Events") {
         case .success(let result) where result.booleanValue:
             lastTab[browser.id] = tab
             return nil
