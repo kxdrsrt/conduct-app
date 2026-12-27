@@ -8,6 +8,8 @@ All notable changes to Conduct are documented here.
 
 Conduct finds the right player at every key press, controls YouTube in the browser reliably, and says when a command did not arrive.
 
+**Coming from 1.0.0:** Please download this version once by hand and replace the old app, 1.0.0 cannot install it by itself. Updates have a new signing key. From 1.1.0 on they install automatically again.
+
 **Before you update:** Conduct now needs macOS 14 or later. After this update macOS may ask for the Accessibility permission once more.
 If the keys do not react, remove Conduct under System Settings > Privacy & Security > Accessibility and add it again. Later updates keep the permission.
 
