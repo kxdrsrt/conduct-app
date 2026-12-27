@@ -27,3 +27,16 @@ jobs:
         run: |
           lipo -info build/Conduct.app/Contents/MacOS/Conduct
           file build/Conduct.app/Contents/MacOS/Conduct
+
+      - name: Diagnose signing
+        run: |
+          export CONDUCT_SIGNING_DIR="$RUNNER_TEMP/signing"
+          Scripts/sign.sh --create
+          K="$CONDUCT_SIGNING_DIR/conduct.keychain-db"
+          sw_vers -productVersion
+          security find-identity -p codesigning "$K"
+          echo "--- A: as it is"
+          REQUIRE_CERTIFICATE=1 Scripts/sign.sh build/Conduct.app || echo "A failed"
+          echo "--- B: in the search list"
+          security list-keychains -d user -s "$K" $(security list-keychains -d user | tr -d '"')
+          REQUIRE_CERTIFICATE=1 Scripts/sign.sh build/Conduct.app && codesign --verify --strict build/Conduct.app && echo "B ok"
