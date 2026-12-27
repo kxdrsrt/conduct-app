@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>1.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -35,7 +35,7 @@
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/kxdrsrt/conduct-app/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>2uHQa6pY3zUEF0nPJI/q3JWqOMlMnlwVJSXqPSkvOqw=</string>
+	<string>ruv7OyzLXwppzLlY+oBm4sPfqy18IIN+KdkpP4glpxg=</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 </dict>
