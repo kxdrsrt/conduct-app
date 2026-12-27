@@ -21,15 +21,14 @@
 
 | Browser | With JavaScript allowed | Without | State |
 | --- | --- | --- | --- |
-| Chrome | the tab that plays, nothing moves | YouTube is shown for a moment, the tab and app from before come back | Tested 2026-12-26: play, pause, next, two tabs, behind another tab, with Spotify open |
+| Chrome | the tab that plays, nothing moves | YouTube is shown for a moment, the tab and app from before come back | Tested 2026-12-26 both ways: play, pause, next, two tabs, behind another tab, with Spotify open. 2026-12-27 with JavaScript: volume, mute, YouTube Music with all keys |
 | Safari | the same | play and pause through macOS while it is heard, the rest and after a pause shown for a moment | Tested 2026-12-27 without JavaScript: play, pause, next, previous, mute, with Spotify open. YouTube Music: the same, and its volume |
 | Edge | as Chrome | as Chrome | Expected, its scripts compile, no key tried yet |
 | Search | not possible | pause through macOS while it plays, the rest only if YouTube is in front | Tested 2026-12-27: pause (also hidden), play, next, previous, with Spotify open |
 | Arc, Dia, Brave, Vivaldi, Opera, Chromium, Orion | as Chrome or Safari, if they use the same words | | Unknown |
 | Firefox, Zen, Waterfox | not possible | only if YouTube is in front | Unknown |
 
-Without JavaScript the volume keys change the Mac's volume for YouTube, and YouTube Music's own volume there. YouTube Music in Chrome and
-the volume with JavaScript are expected to work, not yet tried by hand.
+Without JavaScript the volume keys change the Mac's volume for YouTube, and YouTube Music's own volume there.
 
 ### What the tests showed
 
@@ -50,7 +49,7 @@ the volume with JavaScript are expected to work, not yet tried by hand.
 
 ## Next
 
-1. **Try the rest.** Edge, YouTube Music in Chrome, volume in the browser with JavaScript, sleep and wake. Spotify playing on another
+1. **Try the rest.** Edge, sleep and wake. Spotify playing on another
    device (Connect) keeps its volume at 100 there and did not take the volume keys: find out whether Conduct can tell, and say so.
 2. **A fixed signature for releases.** The workflow is ready and stops without a certificate. Missing: the certificate itself as a
    repository secret (self-signed keeps the permissions, a Developer ID also removes the warning at the first start).
