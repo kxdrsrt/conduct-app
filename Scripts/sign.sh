@@ -50,7 +50,12 @@ create() {
 
 case "${1:-}" in
     --create) create; exit 0 ;;
-    --import) import_p12 "$2" "$3"; exit 0 ;;
+    --import)
+        import_p12 "$2" "$3"
+        # macOS 26 finds an identity only in the keychains of the search list, macOS 27 also in the one it is given.
+        # Only here, on the build machine: xargs reads the quoted paths of the list.
+        security list-keychains -d user | xargs security list-keychains -d user -s "$KEYCHAIN"
+        exit 0 ;;
 esac
 app="$1"
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
@@ -66,4 +71,7 @@ else
     set -- --sign -
 fi
 # Never --deep: it would break Sparkle's helpers
-codesign --force "$@" --entitlements "$ENTITLEMENTS" "$app"
+codesign --force "$@" --entitlements "$ENTITLEMENTS" "$app" || {
+    [ ! -f "$KEYCHAIN" ] || echo "\"no identity found\"? Before macOS 27 the keychain must be in the search list: $KEYCHAIN" >&2
+    exit 1
+}

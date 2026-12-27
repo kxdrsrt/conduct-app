@@ -27,3 +27,13 @@ jobs:
         run: |
           lipo -info build/Conduct.app/Contents/MacOS/Conduct
           file build/Conduct.app/Contents/MacOS/Conduct
+
+      # The same steps as in release.yml, with a certificate made for this run only
+      - name: Sign like a release
+        run: |
+          CONDUCT_SIGNING_DIR="$RUNNER_TEMP/new" Scripts/sign.sh --create
+          export CONDUCT_SIGNING_DIR="$RUNNER_TEMP/signing"
+          Scripts/sign.sh --import "$RUNNER_TEMP/new/certificate.p12" "$(cat "$RUNNER_TEMP/new/certificate-password")"
+          REQUIRE_CERTIFICATE=1 Scripts/sign.sh build/Conduct.app
+          codesign --verify --strict build/Conduct.app
+          codesign -dvv build/Conduct.app 2>&1 | grep "Authority=Conduct Local Signing"
