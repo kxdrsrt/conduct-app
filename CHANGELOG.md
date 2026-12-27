@@ -4,6 +4,15 @@ All notable changes to Conduct are documented here.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-27
+
+Conduct finds the right player at every key press, controls YouTube in the browser reliably, and says when a command did not arrive.
+
+**Before you update:** Conduct now needs macOS 14 or later. After this update macOS may ask for the Accessibility permission once more.
+If the keys do not react, remove Conduct under System Settings > Privacy & Security > Accessibility and add it again. Later updates keep the permission.
+
+Which players and browsers are tested: [ROADMAP.md](https://github.com/kxdrsrt/conduct-app/blob/main/ROADMAP.md)
+
 ### Fixed
 
 - Automatic update checks start with the app, not with the first look at the About tab
