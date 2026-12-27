@@ -6,17 +6,44 @@
         <description>Updates for Conduct - Media Key Router</description>
         <language>en</language>
         <!--
-            To publish a new release:
-            1. Build the universal .app:
-                 make clean then make build-universal SWIFT_DEBUG_FLAGS=
-            2. Zip it (signature is over the bytes, so the name is interchangeable):
-                 ditto -c -k (keepParent) build/Conduct.app build/Conduct-vX.Y.Z.zip
-            3. Sign the zip with your EdDSA private key (read from the Keychain):
-                 ./Frameworks/bin/sign_update build/Conduct-vX.Y.Z.zip
-            4. Copy the output (edSignature + length) into the <enclosure> below
-            5. Update version, url, and release notes
-            6. Commit and push
+            To publish a new release (all steps: .github/copilot-instructions.md, Releasing):
+            1. Push the tag vX.Y.Z and wait for the release workflow
+            2. Download Conduct-vX.Y.Z.zip from the GitHub release. Never sign a local build, its bytes differ
+            3. Sign it with the private key from the Keychain:
+                 ./Frameworks/bin/sign_update Conduct-vX.Y.Z.zip
+            4. Add an item below with edSignature, length, version, url and release notes
+            5. Keep link and informationalUpdate: 1.0.0 has another key and cannot install newer versions itself
         -->
+        <item>
+            <title>Version 1.1.0</title>
+            <pubDate>Sun, 27 Dec 2026 09:45:54 +0000</pubDate>
+            <link>https://github.com/kxdrsrt/conduct-app/releases/latest</link>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:informationalUpdate>
+                <sparkle:belowVersion>2</sparkle:belowVersion>
+            </sparkle:informationalUpdate>
+            <description><![CDATA[
+                <h2>Conduct 1.1.0</h2>
+                <p><strong>Coming from 1.0.0:</strong> please download this version once by hand and replace the old app. From 1.1.0 on, updates install by themselves again.</p>
+                <p>macOS may ask for the Accessibility permission once more. If the keys do not react, remove Conduct under System Settings &gt; Privacy &amp; Security &gt; Accessibility and add it again.</p>
+                <ul>
+                    <li>Auto mode finds the right player at every key press</li>
+                    <li>YouTube in the browser works reliably, also in the background and without JavaScript</li>
+                    <li>A command that does not arrive is shown in the menu bar, with the reason</li>
+                    <li>Volume and mute return to the level from before</li>
+                    <li>New settings with a sidebar, and a page that shows the permissions of each player</li>
+                    <li>Many fixes for Apple Music, resume after sleep and the shortcuts</li>
+                </ul>
+            ]]></description>
+            <enclosure
+                url="https://github.com/kxdrsrt/conduct-app/releases/download/v1.1.0/Conduct-v1.1.0.zip"
+                sparkle:edSignature="TUj7GqnGXmEFkn/cHdGoBXsH3HA++pnsCNkW6x4x77Uv+zSWMghqoifSE2a9hu7jzxkvjOSJUJApULTIJYoECg=="
+                length="3261307"
+                type="application/octet-stream"
+            />
+        </item>
         <item>
             <title>Version 1.0.0</title>
             <pubDate>Sat, 21 Jun 2026 00:00:00 +0000</pubDate>

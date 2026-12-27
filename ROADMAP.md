@@ -51,8 +51,8 @@ Without JavaScript the volume keys change the Mac's volume for YouTube, and YouT
 
 1. **Try the rest.** Edge, sleep and wake. Spotify playing on another
    device (Connect) keeps its volume at 100 there and did not take the volume keys: find out whether Conduct can tell, and say so.
-2. **A fixed signature for releases.** The workflow is ready and stops without a certificate. Missing: the certificate itself as a
-   repository secret (self-signed keeps the permissions, a Developer ID also removes the warning at the first start).
+2. **No warning at the first start.** Releases have a fixed signature since 1.1.0, which keeps the permissions. The warning of macOS
+   needs a Developer ID and notarization.
 3. **Players Conduct does not know** (Tidal, Deezer, Qobuz, Amazon Music, Podcasts, web apps). Passing the key on to macOS is not
    reliable while another player is open. To find out: which of them can be reached another way, for example through their menu bar.
 
