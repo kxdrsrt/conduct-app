@@ -57,6 +57,20 @@ final class YouTubeController: MusicControllerProtocol {
         }
     }
 
+    /// macOS may give the key to another player that is open, so this looks whether the browser falls
+    /// silent. Only once for each key press, a second one could start it again.
+    private var askedMacOS = false
+    private func pausesThroughMacOS(_ browser: Browser) -> Bool {
+        guard !askedMacOS else { return false }
+        askedMacOS = true
+        guard world.postKey(.playPause) else { return false }
+        for _ in 0..<60 {
+            if audible([browser]).isEmpty { return true }
+            world.sleep(0.02)
+        }
+        return false
+    }
+
     /// Key presses that wait for the one before.
     private var waiting = 0
     private let waitingLock = NSLock()
@@ -114,6 +128,7 @@ final class YouTubeController: MusicControllerProtocol {
     /// - Returns: nil if the command was delivered
     func deliver(_ event: MediaKeyEvent) -> DeliveryProblem? {
         defer { endVisit() }
+        askedMacOS = false
         let running = world.browsers(), loud = audible(running)
         var problem = DeliveryProblem.noYouTube
         // The browser that can be heard first
@@ -204,7 +219,7 @@ final class YouTubeController: MusicControllerProtocol {
         guard let video = background.floating, video.isPlaying || !isLoud else {
             guard event == .playPause else { return nil }
             var title = background.toggleSidebarPlayer(pausesOnly: isLoud)
-            if title == nil, isLoud, let heard = background.audibleTitle, heard.contains("YouTube"), world.postKey(event) { title = heard }
+            if title == nil, isLoud, let heard = background.audibleTitle, heard.contains("YouTube"), pausesThroughMacOS(browser) { title = heard }
             guard let title = title else { return nil }
             lastTitle[browser.id] = title
             return true
@@ -233,7 +248,7 @@ final class YouTubeController: MusicControllerProtocol {
         let title = (isLoud ? background.audibleTitle : nil) ?? lastTitle[browser.id]
         let tab = zip(tabs, lines).first { $1[0] == title }?.0 ?? shortcutTab(tabs, browser)
         // YouTube itself ignores next and previous from macOS for a single video
-        if isLoud, event == .playPause || tab.isMusic, !event.isVolume, world.postKey(event) {
+        if isLoud, event == .playPause ? pausesThroughMacOS(browser) : tab.isMusic && !event.isVolume && world.postKey(event) {
             lastTab[browser.id] = tab
             return nil
         }

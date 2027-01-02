@@ -212,6 +212,8 @@ do {
         var shown = false, button = 0, skipped = false
         var playButton: String? { "state \(button)" }
         func toggleFloatingVideo() -> Bool { log.append("float"); return true }
+        /// macOS paused the browser, or gave the key to another player
+        var silent = false, otherPlayer = false
         var speaker = false, player: String?, isInPictureInPicture = false
         func pressPictureInPicture(pause: Bool) -> Bool { log.append(pause ? "picture pause" : "picture play"); return true }
         func toggleSidebarPlayer(pausesOnly: Bool) -> String? { if player != nil { log.append("sidebar") }; return player }
@@ -247,9 +249,13 @@ do {
             var w = YouTubeController.World()
             w.browsers = { self.browsers }; w.pid = { pid_t($0.name.count) }; w.step = { 5 }
             w.background = { _ in self }; w.sleep = { _ in }
-            w.assertions = { self.loud.map { .init(pid: pid_t($0.name.count), name: $0.usesWebKit ? "app<application.\($0.id).1.2(501)>1:WebKit Media Playback" : "Playing audio") } }
+            w.assertions = { (self.silent ? [] : self.loud).map { .init(pid: pid_t($0.name.count), name: $0.usesWebKit ? "app<application.\($0.id).1.2(501)>1:WebKit Media Playback" : "Playing audio") } }
             w.permission = { $0 == "com.apple.systemevents" ? self.systemEvents : self.permission }
-            w.postKey = { guard SystemMediaKey.code(for: $0) != nil else { return false }; self.log.append("macOS"); return true }
+            w.postKey = {
+                guard SystemMediaKey.code(for: $0) != nil else { return false }
+                self.log.append("macOS"); self.silent = $0 == .playPause && !self.otherPlayer
+                return true
+            }
             w.run = { source, label in
                 if label.hasSuffix(" JavaScript") {
                     guard self.javaScript else { return .failure(ScriptError(code: 12, message: "off")) }
@@ -271,7 +277,7 @@ do {
             }
             return w
         }
-        func go(_ event: MediaKeyEvent = .playPause) -> DeliveryProblem? { log = []; return YouTubeController(world: world).deliver(event) }
+        func go(_ event: MediaKeyEvent = .playPause) -> DeliveryProblem? { log = []; silent = false; return YouTubeController(world: world).deliver(event) }
     }
     let two = "1\t1\ttrue\thttps://www.youtube.com/a\n1\t2\tfalse\thttps://www.youtube.com/b\n"
     let behind = "1\t2\tfalse\thttps://www.youtube.com/b\n"
@@ -341,6 +347,9 @@ do {
     check(f.go(.next) == nil && f.log == found + ["type N"] + after, "the tab that is heard, not the one in front \(f.log)")
     f.audibleTitle = "A song - YouTube"; f.loud = [search]; f.permission = .denied
     check(f.go() == nil && f.log == ["macOS"], "heard: pauses at once, without a look at the tabs")
+    f.otherPlayer = true; f.permission = .allowed; f.audibleTitle = "title 2"
+    check(f.go() == nil && f.log == ["macOS"] + found + ["type k"] + after, "macOS gave the key to another player: the site's shortcut, macOS not twice \(f.log)")
+    f.otherPlayer = false; f.permission = .denied; f.audibleTitle = "A song - YouTube"
     f.isInPictureInPicture = true
     check(f.go() == nil && f.log == ["picture pause"], "in the picture in picture of macOS: its own button")
     f.audibleTitle = "A film - Another site"; f.permission = .allowed

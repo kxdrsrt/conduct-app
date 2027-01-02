@@ -4,6 +4,10 @@ All notable changes to Conduct are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Search: pause looks whether it arrived. If macOS gave the key to another player, Conduct pauses the video itself
+
 ## [1.1.1] - 2027-01-02
 
 The media keys now control YouTube in the Search browser while it stays in the background.
