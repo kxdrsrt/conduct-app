@@ -4,6 +4,8 @@ All notable changes to Conduct are documented here.
 
 ## [Unreleased]
 
+## [1.1.2] - 2027-01-02
+
 ### Fixed
 
 - Search: pause looks whether it arrived. If macOS gave the key to another player, Conduct pauses the video itself
