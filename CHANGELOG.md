@@ -4,6 +4,11 @@ All notable changes to Conduct are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Search: all keys work while it stays in the background, also with YouTube in a hidden tab
+- Search: play works again after a pause, before it did nothing once ten seconds had passed
+
 ## [1.1.0] - 2026-12-27
 
 Conduct finds the right player at every key press, controls YouTube in the browser reliably, and says when a command did not arrive.

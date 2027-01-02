@@ -126,7 +126,8 @@ This means you can switch between Spotify and Apple Music naturally - **Conduct*
 
 1. JavaScript in the tab that plays. Exact, also in the background, with volume. You allow it once in the browser: "Allow JavaScript from Apple Events" (**Settings > Access** says where)
 2. Safari, while it is what you hear: the key goes on to macOS, which gives it to Safari
-3. The site's own keyboard shortcut. If YouTube is behind another tab or app, it is shown for a moment, then the one from before comes back
+3. Search: its floating video or the player in its sidebar, at once and without moving anything. Otherwise a hidden tab is shown inside its window for a moment
+4. The site's own keyboard shortcut. If YouTube is behind another tab or app, it is shown for a moment, then the one from before comes back
 
 If none fits, the menu bar icon shows a warning sign for a moment and the menu says what helps. Which browsers are tested: [ROADMAP.md](ROADMAP.md).
 

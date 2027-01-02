@@ -5,7 +5,7 @@ struct Browser: Equatable {
     enum Kind {
         /// AppleScript words of Safari and of Chrome. Both run JavaScript if the user allows it.
         case safari, chromium
-        /// Tabs like Safari's, but they can only be read.
+        /// Tabs like Safari's, but they can only be read. Controlled through `BackgroundBrowser`.
         case readOnly
         /// No AppleScript at all, only window titles are visible.
         case firefox
@@ -112,8 +112,9 @@ enum BrowserScripts {
         let front: String
         switch browser.kind {
         case .firefox: return nil
-        case .chromium: front = "(i is (active tab index of w))"
-        case .safari: front = "(i is (index of current tab of w))"
+        case .chromium: front = "(n is 1) and (i is (active tab index of w))"
+        case .safari: front = "(n is 1) and (i is (index of current tab of w))"
+        // In its own window, that is enough there
         case .readOnly: front = "(a is ((URL of current tab of w) as text))"
         }
         return """
@@ -132,7 +133,7 @@ enum BrowserScripts {
                         if a contains "youtube.com" then
                             set isFront to false
                             try
-                                set isFront to (n is 1) and \(front)
+                                set isFront to \(front)
                             end try
                             set found to found & (id of w) & (character id 9) & i & (character id 9) & isFront & (character id 9) & a & linefeed
                         end if
@@ -201,11 +202,9 @@ enum BrowserScripts {
 
     /// Presses the site's shortcut in the browser's front window and returns to the app in front.
     /// Only for YouTube in the front tab, otherwise it would be typed into another page.
-    static func press(_ key: String, isMusic: Bool, pid: pid_t, in browser: Browser) -> String {
-        // Escape leaves a text field on the page. Not in full screen, which it would end, not on
-        // YouTube Music, where it opens the queue, and not in Search, where it closes a small window.
-        // There nothing is typed while a text field has the cursor.
-        let small = browser.kind == .readOnly
+    static func press(_ key: String, isMusic: Bool, pid: pid_t) -> String {
+        // Escape leaves a text field on the page. Not in full screen, which it would end, and not on
+        // YouTube Music, where it opens the queue.
         return """
         with timeout of 3 seconds
             tell application "System Events"
@@ -215,17 +214,7 @@ enum BrowserScripts {
                     set frontmost of browserApp to true
                     delay 0.15
                 end if
-                set mayEscape to \(!isMusic && !small)
-                set inText to false
-                if \(small) then
-                    try
-                        set inText to (role of (value of attribute "AXFocusedUIElement" of browserApp)) is in {"AXTextField", "AXTextArea", "AXComboBox"}
-                    end try
-                end if
-                if inText then
-                    if previousApp is not browserApp then set frontmost of previousApp to true
-                    return false
-                end if
+                set mayEscape to \(!isMusic)
                 try
                     if value of attribute "AXFullScreen" of window 1 of browserApp then set mayEscape to false
                 end try
@@ -257,14 +246,42 @@ enum BrowserScripts {
     }
 
     /// - restarts: the video is in no playlist. YouTube knows no previous one then, "0" starts it again
-    static func key(_ event: MediaKeyEvent, isMusic: Bool, restarts: Bool = false) -> String {
+    static func character(_ event: MediaKeyEvent, isMusic: Bool, restarts: Bool = false) -> String {
         switch event {
-        case .playPause: return "keystroke \"\(isMusic ? ";" : "k")\"" // "k" is "previous" on YouTube Music
-        case .next: return "keystroke \"N\""
-        case .previous: return restarts && !isMusic ? "keystroke \"0\"" : "keystroke \"P\""
-        case .mute: return "keystroke \"m\""
-        case .volumeUp: return "keystroke \"=\"" // only YouTube Music
-        case .volumeDown: return "keystroke \"-\""
+        case .playPause: return isMusic ? ";" : "k" // "k" is "previous" on YouTube Music
+        case .next: return "N"
+        case .previous: return restarts && !isMusic ? "0" : "P"
+        case .mute: return "m"
+        case .volumeUp: return "=" // only YouTube Music
+        case .volumeDown: return "-"
         }
+    }
+
+    static func key(_ event: MediaKeyEvent, isMusic: Bool, restarts: Bool = false) -> String {
+        "keystroke \"\(character(event, isMusic: isMusic, restarts: restarts))\""
+    }
+
+    /// One line per tab: its title, then address and title of the tab in front in its window.
+    static func titles(_ tabs: [YouTubeTab], of browser: Browser) -> String {
+        let lines = tabs.map { tab in
+            """
+                    set a to ""
+                    set t to ""
+                    try
+                        set a to (URL of current tab of window id \(tab.window)) as text
+                        set t to (name of current tab of window id \(tab.window)) as text
+                    end try
+                    set found to found & (name of tab \(tab.index) of window id \(tab.window)) & (character id 9) & a & (character id 9) & t & linefeed
+            """
+        }
+        return """
+        set found to ""
+        with timeout of 2 seconds
+            tell application id "\(browser.id)"
+        \(lines.joined(separator: "\n"))
+            end tell
+        end timeout
+        return found
+        """
     }
 }

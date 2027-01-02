@@ -117,8 +117,8 @@ for s in PlayerScript.all {
     guard s.app.isInstalled else { print("not installed, scripts not checked: \(s.app.rawValue)"); continue }
     for body in all { compiles(s.source(body), s.app.rawValue) }
 }
-check(BrowserScripts.press("", isMusic: false, pid: 1, in: chromeBrowser).contains("mayEscape to true"), "Escape leaves a text field in Chrome")
-check(BrowserScripts.press("", isMusic: false, pid: 1, in: searchBrowser).contains("mayEscape to false"), "Escape would close a small window of Search")
+check(BrowserScripts.press("", isMusic: false, pid: 1).contains("mayEscape to true"), "Escape leaves a text field")
+check(BrowserScripts.press("", isMusic: true, pid: 1).contains("mayEscape to false"), "Escape would open the queue of YouTube Music")
 func video(_ address: String) -> YouTubeTab { YouTubeTab(window: "1", index: 1, isFront: true, address: address) }
 check(video("https://www.youtube.com/watch?v=x").isSingleVideo && !video("https://www.youtube.com/watch?v=x&list=y").isSingleVideo
     && !video("https://www.youtube.com/").isSingleVideo, "single video or playlist")
@@ -129,6 +129,7 @@ for b in Browser.all where b.isInstalled {
     if let source = BrowserScripts.tabs(b) { compiles(source, "\(b.name) tabs") }
     let tab = YouTubeTab(window: "12", index: 3, isFront: true, address: "https://www.youtube.com/watch?v=x")
     if let source = BrowserScripts.reveal(tab, of: b) { compiles(source, "\(b.name) reveal") }
+    if b.kind == .readOnly { compiles(BrowserScripts.titles([tab, tab], of: b), "\(b.name) titles") }
     if b.allowsJavaScript, let source = BrowserScripts.restore("2", window: "12", of: b) { compiles(source, "\(b.name) restore") }
     for event in [MediaKeyEvent.playPause, .next, .previous, .volumeUp, .volumeDown, .mute] {
         if let source = BrowserScripts.javaScript(YouTubeJavaScript.action(event, step: 5), in: tab, of: b) { compiles(source, "\(b.name) JavaScript") }
@@ -136,9 +137,9 @@ for b in Browser.all where b.isInstalled {
     print("scripts checked: \(b.name)")
 }
 for event in [MediaKeyEvent.playPause, .next, .previous, .volumeUp, .volumeDown, .mute] {
-    for music in [true, false] { for b in [chromeBrowser, searchBrowser] {
-        compiles(BrowserScripts.press(BrowserScripts.key(event, isMusic: music), isMusic: music, pid: 1, in: b), "shortcut")
-    } }
+    for music in [true, false] {
+        compiles(BrowserScripts.press(BrowserScripts.key(event, isMusic: music), isMusic: music, pid: 1), "shortcut")
+    }
 }
 compiles(BrowserScripts.frontTitle(pid: 1), "window title")
 
@@ -204,7 +205,40 @@ do {
 do {
     let chrome = chromeBrowser, safari = safariBrowser, search = searchBrowser
     let firefox = Browser.all.first { $0.id == "org.mozilla.firefox" }!
-    final class Fake {
+    final class Fake: BackgroundBrowser {
+        /// Search: what floats, which tab is heard, whether its tab finder works, whether a text field has the
+        /// cursor, how many keys the page loses
+        var floating: FloatingVideo?, audibleTitle: String?, finds = true, inText = false, lost = 0
+        var shown = false, button = 0, skipped = false
+        var playButton: String? { "state \(button)" }
+        func toggleFloatingVideo() -> Bool { log.append("float"); return true }
+        var speaker = false, player: String?, isInPictureInPicture = false
+        func pressPictureInPicture(pause: Bool) -> Bool { log.append(pause ? "picture pause" : "picture play"); return true }
+        func toggleSidebarPlayer(pausesOnly: Bool) -> String? { if player != nil { log.append("sidebar") }; return player }
+        func toggleTabSound() -> Bool { if speaker { log.append("speaker") }; return speaker }
+        func typeIntoFloat(_ character: String, arrived: (() -> Bool)?) -> Bool? {
+            log.append("float \(character)")
+            if lost > 0 { lost -= 1 } else if character == "N" { floating = FloatingVideo(address: "https://www.youtube.com/watch?v=next", isPlaying: true) }
+            return arrived?() ?? true
+        }
+        var reallyInFront: String?
+        var frontAddress: String? {
+            if let other = reallyInFront { return other }
+            guard shown || tabs["Search"]?.contains("\ttrue\t") == true else { return "https://mail.example/" }
+            return (tabs["Search"] ?? "").components(separatedBy: "\n")[0].components(separatedBy: "\t")[3] + (skipped ? "-next" : "")
+        }
+        func select(window: String) { log.append("window \(window)") }
+        func showTab(titled title: String, front: String, isShown: () -> Bool) -> Bool {
+            log.append("find \(title)"); shown = finds; return isShown()
+        }
+        func type(_ character: String) -> Bool {
+            if inText { return false }
+            log.append("type \(character)")
+            if lost > 0 { lost -= 1 } else { button += 1; skipped = character == "N" }
+            return true
+        }
+        func goBack() { log.append("back"); shown = false }
+        func restoreWindows() { log.append("windows"); skipped = false }
         var browsers: [Browser] = [], loud: [Browser] = [], tabs: [String: String] = [:], title = ""
         var states: [Int: String] = [:], javaScript = true, permission = Permissions.Automation.allowed, systemEvents = Permissions.Automation.allowed
         var log: [String] = []
@@ -212,6 +246,7 @@ do {
         var world: YouTubeController.World {
             var w = YouTubeController.World()
             w.browsers = { self.browsers }; w.pid = { pid_t($0.name.count) }; w.step = { 5 }
+            w.background = { _ in self }; w.sleep = { _ in }
             w.assertions = { self.loud.map { .init(pid: pid_t($0.name.count), name: $0.usesWebKit ? "app<application.\($0.id).1.2(501)>1:WebKit Media Playback" : "Playing audio") } }
             w.permission = { $0 == "com.apple.systemevents" ? self.systemEvents : self.permission }
             w.postKey = { guard SystemMediaKey.code(for: $0) != nil else { return false }; self.log.append("macOS"); return true }
@@ -225,8 +260,14 @@ do {
                 if source.contains("keystroke") || source.contains("key code") { self.log.append("shortcut"); return .success(NSAppleEventDescriptor(boolean: true)) }
                 if source.contains("set oldTab") { self.log.append("show"); return self.text("4") }
                 if source.contains("to 4") || source.contains("tab 4 of") { self.log.append("back"); return self.text("") }
+                if source.contains("name of current tab") { // the title of each tab is "title <its place>"
+                    let places = source.components(separatedBy: "(name of tab ").dropFirst().map { $0.prefix { $0.isNumber } }
+                    return self.text(places.map { "title \($0)\thttps://mail.example/\tSome mail\n" }.joined())
+                }
                 if source.contains("name of window 1") { return self.text(self.title) }
-                return self.text(self.tabs[label] ?? "")
+                let tabs = self.tabs[label] ?? ""
+                let now = self.shown ? tabs.replacingOccurrences(of: "\tfalse\t", with: "\ttrue\t") : tabs
+                return self.text(now)
             }
             return w
         }
@@ -255,14 +296,71 @@ do {
     check(f.go() == nil && f.log == ["show", "shortcut", "back"], "Safari after a pause: not through macOS \(f.log)")
 
     f = Fake(); f.browsers = [search]; f.tabs = ["Search": behind]
-    check(f.go() == .bringToFront("Search") && f.log.isEmpty, "silent, behind, only readable: says what helps")
-    f.loud = [search]
+    let found = ["window 1", "find title 2"], after = ["back", "windows"]
+    check(f.go() == nil && f.log == found + ["type k"] + after, "Search, paused, in a tab behind: shown inside its window \(f.log)")
+    f.lost = 1
+    check(f.go() == nil && f.log == found + ["type k", "type k"] + after, "the page lost the key: once more \(f.log)")
+    f.lost = 2
+    check(f.go() == .failed("Search") && f.log.suffix(2) == after, "lost twice: says so, never claims it worked")
+    f.lost = 1
+    check(f.go(.next) == .failed("Search") && f.log == found + ["type N"] + after, "next is not tried twice, that could skip two \(f.log)")
+    do { // the same controller, two presses in a row
+        f.lost = 0; f.log = []
+        let quick = YouTubeController(world: f.world)
+        check(quick.deliver(.next) == nil, "next")
+        f.lost = 2; f.log = []
+        check(quick.deliver(.next) == nil && f.log == found + ["type N", "type N", "type N"] + after, "right after another next, YouTube ignores it while it loads: until it arrives \(f.log)")
+    }
+    f.lost = 0; f.finds = false
+    check(f.go() == .bringToFront("Search") && f.log == found + ["windows"], "the tab does not appear: types nothing, says what helps \(f.log)")
+    f.tabs = ["Search": "1\t2\ttrue\thttps://www.youtube.com/b\n"]; f.reallyInFront = "https://mail.example/"
+    check(f.go() == .bringToFront("Search") && !f.log.contains { $0.hasPrefix("type") }, "another page is in front after all: types nothing into it \(f.log)")
+    f.reallyInFront = nil; f.tabs = ["Search": behind]
+    f.finds = true; f.inText = true
+    check(f.go() == .failed("Search") && f.log.suffix(2) == after, "never types into a text field, the tab from before still comes back")
+    f.inText = false; f.floating = FloatingVideo(address: "https://www.youtube.com/b", isPlaying: false)
+    check(f.go() == nil && f.log == ["float"], "floating: its own button, also long after a pause")
+    f.systemEvents = .denied
+    check(f.go(.next) == nil && f.log == ["float N"], "floating: next goes straight into the video, without System Events \(f.log)")
+    f.lost = 1; f.floating = FloatingVideo(address: "https://www.youtube.com/b", isPlaying: true)
+    check(f.go(.next) == .failed("Search") && f.log == ["float N"], "floating: a lost next is reported and not repeated \(f.log)")
+    f.tabs = ["Search": "1\t2\tfalse\thttps://www.youtube.com/watch?v=x\n"]; f.floating = FloatingVideo(address: "https://www.youtube.com/watch?v=x", isPlaying: true)
+    check(f.go(.previous) == nil && f.log == ["float 0"], "a single video starts again")
+    check(f.go(.mute) == nil && f.log == ["float m"], "mute: in the floating video")
+    f.speaker = true
+    check(f.go(.mute) == nil && f.log == ["speaker"], "mute: the speaker of the tab, if it is there")
+    f.speaker = false
+    f.floating = nil
+
+    f.tabs = ["Search": behind]; f.loud = [search]
     check(f.go() == nil && f.log == ["macOS"], "heard: through macOS")
-    check(f.go(.next) == .bringToFront("Search") && f.log.isEmpty, "next: YouTube ignores it from macOS, so says what helps")
+    check(f.go(.next) == nil && f.log == found + ["type N"] + after, "next: YouTube ignores it from macOS")
     f.tabs = ["Search": two]
-    check(f.go(.next) == nil && f.log == ["shortcut"], "next with YouTube in front: its shortcut")
+    check(f.go(.next) == nil && f.log == ["window 1", "type N", "windows"], "next with YouTube in front: its shortcut, Search stays behind")
+    f.audibleTitle = "title 2"
+    check(f.go(.next) == nil && f.log == found + ["type N"] + after, "the tab that is heard, not the one in front \(f.log)")
+    f.audibleTitle = "A song - YouTube"; f.loud = [search]; f.permission = .denied
+    check(f.go() == nil && f.log == ["macOS"], "heard: pauses at once, without a look at the tabs")
+    f.isInPictureInPicture = true
+    check(f.go() == nil && f.log == ["picture pause"], "in the picture in picture of macOS: its own button")
+    f.audibleTitle = "A film - Another site"; f.permission = .allowed
+    check(f.go() == nil && !f.log.contains("picture pause"), "never another site's video in there \(f.log)")
+    f.isInPictureInPicture = false; f.audibleTitle = "A song - YouTube"; f.permission = .denied
+    f.player = "title 2"
+    check(f.go() == nil && f.log == ["sidebar"], "the player in the sidebar, before macOS could give the key to another app")
+    f.loud = []
+    check(f.go() == nil && f.log == ["sidebar"], "and it starts again, long after the pause")
+    f.player = nil; f.loud = [search]; f.permission = .allowed; f.audibleTitle = "title 2"
+    f.floating = FloatingVideo(address: "https://www.youtube.com/a", isPlaying: false)
+    check(f.go() == nil && f.log == ["macOS"], "another tab is heard: a paused video that floats stays paused")
+    f.floating = nil; f.audibleTitle = nil
+    f.tabs = ["Search": "7\t2\ttrue\thttps://www.youtube.com/b\n"]
+    check(f.go(.next) == nil && f.log == ["window 7", "type N", "windows"], "in the window that has YouTube")
     f.tabs = ["Search": "1\t2\tfalse\thttps://music.youtube.com/watch\n"]
     check(f.go(.next) == nil && f.log == ["macOS"], "YouTube Music takes next from macOS")
+    check(f.go(.volumeUp) == nil && f.log == ["macOS"], "the volume never shows a tab")
+    f.tabs = ["Search": "1\t2\ttrue\thttps://music.youtube.com/watch\n"]
+    check(f.go(.volumeUp) == nil && f.log.contains("type ="), "its own volume, if it is in front")
 
     f = Fake(); f.browsers = [firefox]; f.title = "Some mail"
     check(f.go() == .noYouTube && f.log.isEmpty, "Firefox with another page in front: types nothing")

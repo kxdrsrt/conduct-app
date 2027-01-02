@@ -134,6 +134,6 @@
 "browser.title" = "YouTube im Browser";
 "browser.safari" = "Für volle Kontrolle: Einstellungen > Entwickler > JavaScript von Apple Events erlauben";
 "browser.chromium" = "Für volle Kontrolle, in jedem Profil: Ansicht > Entwickler > JavaScript von Apple Events erlauben";
-"browser.limited" = "Geht, solange YouTube spielt oder der vordere Tab ist";
+"browser.limited" = "Geht im Hintergrund, nichts einzustellen";
 "browser.front" = "Geht nur, solange YouTube der vordere Tab ist";
 "browser.help" = "Ohne das muss Conduct YouTube kurz nach vorn holen und erkennt bei mehreren Tabs nicht, welcher spielt.";
