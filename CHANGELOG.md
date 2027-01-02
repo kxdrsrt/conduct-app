@@ -4,10 +4,23 @@ All notable changes to Conduct are documented here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-02
+
+The media keys now control YouTube in the Search browser while it stays in the background.
+
 ### Fixed
 
-- Search: all keys work while it stays in the background, also with YouTube in a hidden tab
+- Search: all keys work while it stays in the background, also minimized, on another desktop and with YouTube in a hidden tab
 - Search: play works again after a pause, before it did nothing once ten seconds had passed
+- Search: with several YouTube tabs, Conduct controls the one that is heard
+- Search: nothing is typed into another page, and the tab from before comes back
+
+### Changed
+
+- Search: with the floating video or the player in the sidebar, pause and play take about 0.1 seconds and nothing moves. Otherwise YouTube is shown inside Search's window for a moment
+- Search: works with its own floating window and with the picture in picture of macOS
+
+Tested with Search 1.0.31: [ROADMAP.md](https://github.com/kxdrsrt/conduct-app/blob/main/ROADMAP.md)
 
 ## [1.1.0] - 2026-12-27
 
