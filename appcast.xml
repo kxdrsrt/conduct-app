@@ -15,6 +15,34 @@
             5. Keep link and informationalUpdate: 1.0.0 has another key and cannot install newer versions itself
         -->
         <item>
+            <title>Version 1.1.1</title>
+            <pubDate>Sat, 02 Jan 2027 11:27:41 +0000</pubDate>
+            <link>https://github.com/kxdrsrt/conduct-app/releases/latest</link>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>1.1.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:informationalUpdate>
+                <sparkle:belowVersion>2</sparkle:belowVersion>
+            </sparkle:informationalUpdate>
+            <description><![CDATA[
+                <h2>Conduct 1.1.1</h2>
+                <p>The media keys now control YouTube in the Search browser while it stays in the background.</p>
+                <ul>
+                    <li>All keys work with YouTube in a hidden tab, with Search minimized or on another desktop</li>
+                    <li>Play works again after a pause, before it did nothing once ten seconds had passed</li>
+                    <li>Pause and play take about 0.1 seconds while the video floats or the sidebar shows its player</li>
+                    <li>With several YouTube tabs, Conduct controls the one that is heard</li>
+                </ul>
+                <p><strong>Coming from 1.0.0:</strong> please download this version once by hand and replace the old app.</p>
+            ]]></description>
+            <enclosure
+                url="https://github.com/kxdrsrt/conduct-app/releases/download/v1.1.1/Conduct-v1.1.1.zip"
+                sparkle:edSignature="JcD6qDnupKgp9dE09BNom+gr2xUExTbujQ3nnF1SYMh8YhgxGpafldC3Rk15Y8ugK/rvEomqUbkBbtIlfLQRDg=="
+                length="3349240"
+                type="application/octet-stream"
+            />
+        </item>
+        <item>
             <title>Version 1.1.0</title>
             <pubDate>Sun, 27 Dec 2026 09:45:54 +0000</pubDate>
             <link>https://github.com/kxdrsrt/conduct-app/releases/latest</link>
