@@ -24,7 +24,7 @@
 | Chrome | the tab that plays, nothing moves | YouTube is shown for a moment, the tab and app from before come back | Tested 2026-12-26 both ways: play, pause, next, two tabs, behind another tab, with Spotify open. 2026-12-27 with JavaScript: volume, mute, YouTube Music with all keys |
 | Safari | the same | play and pause through macOS while it is heard, the rest and after a pause shown for a moment | Tested 2026-12-27 without JavaScript: play, pause, next, previous, mute, with Spotify open. YouTube Music: the same, and its volume |
 | Edge | as Chrome | as Chrome | Expected, its scripts compile, no key tried yet |
-| Search | not possible | everything from behind: its floating video or the player in its sidebar, at once. Else YouTube is shown inside Search's window for about a second. No app comes to the front | Tested 2027-01-02 with Search 1.0.31: single video, playlist, YouTube Music; floating and not; minimized, hidden, from another desktop, sidebar folded; macOS's picture in picture, also minimized; play, pause, next, previous, mute; three quick presses of next |
+| Search | not possible | everything from behind: its floating video or the player in its sidebar, at once. Else YouTube is shown inside Search's window for about a second. No app comes to the front | Tested 2027-01-02 with Search 1.0.31: single video, playlist, YouTube Music; floating and not; minimized (also with YouTube as the front tab), hidden, from another desktop, sidebar folded; macOS's picture in picture, also minimized; play, pause, next, previous, mute; three quick presses of next |
 | Arc, Dia, Brave, Vivaldi, Opera, Chromium, Orion | as Chrome or Safari, if they use the same words | | Unknown |
 | Firefox, Zen, Waterfox | not possible | only if YouTube is in front | Unknown |
 
@@ -52,8 +52,9 @@ Without JavaScript the volume keys change the Mac's volume for YouTube, and YouT
   tab stays until the new one plays. While a video loads, YouTube ignores next, so it is repeated until the address changes.
 - A page just shown takes keys as soon as its player is there. Conduct checks play, pause and next by YouTube's play button or the address.
 - From another desktop, Accessibility lists no windows of Search except its main one. A minimized window opens for about a second and is
-  minimized again. Its floating window hides YouTube's own buttons
-  from Accessibility, and a click on a tab from behind does nothing. "Search Tabs…" can be filled in and brings the tab.
+  minimized again.
+- Search's floating window hides YouTube's own buttons from Accessibility, and a click on a tab from behind does nothing. "Search Tabs…"
+  can be filled in and brings the tab.
 - Escape closes a small window of Search together with the video, and does not close its tab finder from behind. It is not sent there.
 - Apple Music says it is ready, but a play in the first half second only loads the track. Conduct now looks and tries again (3 of 3).
 - The `mute` of Apple Music sets the volume to 0 and never brings it back. Conduct remembers the volume itself, as for the others.
