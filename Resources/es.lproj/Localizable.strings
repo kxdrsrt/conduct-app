@@ -134,6 +134,6 @@
 "browser.title" = "YouTube en el navegador";
 "browser.safari" = "Para un control total: Ajustes > Desarrollador > Permitir JavaScript en Eventos Apple";
 "browser.chromium" = "Para un control total, en cada perfil: Ver > Opciones para desarrolladores > Permitir JavaScript desde Eventos de Apple";
-"browser.limited" = "Funciona mientras YouTube suena o es la pestaña de delante";
+"browser.limited" = "Funciona en segundo plano, sin ajustes";
 "browser.front" = "Solo funciona mientras YouTube es la pestaña de delante";
 "browser.help" = "Sin ello, Conduct tiene que mostrar YouTube un momento y no sabe cuál de varias pestañas está sonando.";

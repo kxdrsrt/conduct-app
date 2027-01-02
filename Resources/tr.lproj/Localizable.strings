@@ -134,6 +134,6 @@
 "browser.title" = "Tarayıcıda YouTube";
 "browser.safari" = "Tam kontrol için: Ayarlar > Geliştirici > Apple Olayları'ndan JavaScript'e izin ver";
 "browser.chromium" = "Tam kontrol için her profilde: Görünüm > Geliştirici > Apple Events'ten JavaScript'e izin ver";
-"browser.limited" = "YouTube çalarken veya öndeki sekmeyken çalışır";
+"browser.limited" = "Arka planda çalışır, ayar gerekmez";
 "browser.front" = "Yalnızca YouTube öndeki sekmeyken çalışır";
 "browser.help" = "Bu olmadan Conduct YouTube'u kısa süreliğine öne getirmek zorundadır ve birden çok sekmeden hangisinin çaldığını bilemez.";
