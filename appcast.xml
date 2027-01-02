@@ -15,6 +15,32 @@
             5. Keep link and informationalUpdate: 1.0.0 has another key and cannot install newer versions itself
         -->
         <item>
+            <title>Version 1.1.2</title>
+            <pubDate>Sat, 02 Jan 2027 11:40:16 +0000</pubDate>
+            <link>https://github.com/kxdrsrt/conduct-app/releases/latest</link>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>1.1.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:informationalUpdate>
+                <sparkle:belowVersion>2</sparkle:belowVersion>
+            </sparkle:informationalUpdate>
+            <description><![CDATA[
+                <h2>Conduct 1.1.2</h2>
+                <p>Fixes pausing YouTube in the Search browser while another player is open.</p>
+                <ul>
+                    <li>Conduct looks whether the pause arrived. If macOS gave the key to another player, it pauses the video itself</li>
+                    <li>New since 1.1.1: all keys control YouTube in Search while it stays in the background</li>
+                </ul>
+                <p><strong>Coming from 1.0.0:</strong> please download this version once by hand and replace the old app.</p>
+            ]]></description>
+            <enclosure
+                url="https://github.com/kxdrsrt/conduct-app/releases/download/v1.1.2/Conduct-v1.1.2.zip"
+                sparkle:edSignature="M39vCj/8JOPWxJzvp4bsXxTk6PJ2Ui1jdgSjvEeIBTRDZyNNmkVbp2zMQbeKy429rLs+zNoouxoT9TdEaff3CQ=="
+                length="3349853"
+                type="application/octet-stream"
+            />
+        </item>
+        <item>
             <title>Version 1.1.1</title>
             <pubDate>Sat, 02 Jan 2027 11:27:41 +0000</pubDate>
             <link>https://github.com/kxdrsrt/conduct-app/releases/latest</link>
